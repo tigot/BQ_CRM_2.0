@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\AIAgentController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\SipConfigController;
+use App\Http\Controllers\Api\KcellController;
 
 /*
 |--------------------------------------------------------------------------
@@ -85,5 +86,9 @@ Route::prefix('v1')->group(function () {
         // SIP Configuration
         Route::get('sip/config', [SipConfigController::class, 'show']);
         Route::put('sip/config', [SipConfigController::class, 'update']);
+
+        // Kcell VATS Sync
+        Route::post('kcell/sync-history', [KcellController::class, 'syncHistory']);
+        Route::post('kcell/sync-call', [KcellController::class, 'syncCall']);
     });
 });

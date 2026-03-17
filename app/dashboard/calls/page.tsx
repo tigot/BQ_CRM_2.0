@@ -13,8 +13,20 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Phone, PhoneIncoming, PhoneOutgoing, Clock, User, MessageSquare } from 'lucide-react'
-import { calls as callsApi } from '@/lib/api'
+import { 
+  Phone, 
+  PhoneIncoming, 
+  PhoneOutgoing, 
+  Clock, 
+  User, 
+  MessageSquare,
+  Play, 
+  Download, 
+  RefreshCw 
+} from 'lucide-react'
+import { calls as callsApi, kcell as kcellApi } from '@/lib/api'
+import { toast } from 'sonner'
+import { cn } from '@/lib/utils'
 import type { Call } from '@/lib/types'
 import { format } from 'date-fns'
 import { ru } from 'date-fns/locale'
@@ -22,6 +34,7 @@ import { ru } from 'date-fns/locale'
 export default function CallsHistoryPage() {
   const [calls, setCalls] = useState<Call[]>([])
   const [loading, setLoading] = useState(true)
+  const [syncing, setSyncing] = useState(false)
 
   useEffect(() => {
     loadCalls()
@@ -35,6 +48,19 @@ export default function CallsHistoryPage() {
       console.error('Ошибка при загрузке истории звонков:', error)
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleSync = async () => {
+    try {
+      setSyncing(true)
+      const res = await kcellApi.syncHistory('today')
+      toast.success(res.message)
+      await loadCalls()
+    } catch (error: any) {
+      toast.error('Ошибка синхронизации: ' + error.message)
+    } finally {
+      setSyncing(false)
     }
   }
 
@@ -57,7 +83,18 @@ export default function CallsHistoryPage() {
             <h2 className="text-2xl font-bold tracking-tight">Логи телефонии</h2>
             <p className="text-muted-foreground">История всех входящих и исходящих звонков через CRM.</p>
           </div>
-          <Button variant="outline" onClick={loadCalls}>Обновить список</Button>
+          <div className="flex gap-2">
+            <Button 
+              variant="outline" 
+              onClick={handleSync} 
+              disabled={syncing}
+              className="gap-2 border-primary/20 text-primary hover:bg-primary/5"
+            >
+              <RefreshCw className={cn("w-4 h-4", syncing && "animate-spin")} />
+              {syncing ? 'Синхронизация...' : 'Синхронизировать с АТС'}
+            </Button>
+            <Button variant="outline" onClick={loadCalls}>Обновить список</Button>
+          </div>
         </div>
 
         <Card className="border-none shadow-sm overflow-hidden">
@@ -124,9 +161,34 @@ export default function CallsHistoryPage() {
                         </div>
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button variant="ghost" size="icon" title="Добавить заметку">
-                          <MessageSquare className="w-4 h-4 text-slate-400" />
-                        </Button>
+                        <div className="flex justify-end gap-1">
+                          {call.recordingUrl && (
+                            <>
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                title="Прослушать"
+                                onClick={() => window.open(call.recordingUrl, '_blank')}
+                                className="text-primary hover:text-primary hover:bg-primary/10"
+                              >
+                                <Play className="w-4 h-4" />
+                              </Button>
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                title="Скачать"
+                                asChild
+                              >
+                                <a href={call.recordingUrl} download target="_blank" rel="noopener noreferrer">
+                                  <Download className="w-4 h-4 text-slate-400" />
+                                </a>
+                              </Button>
+                            </>
+                          )}
+                          <Button variant="ghost" size="icon" title="Добавить заметку">
+                            <MessageSquare className="w-4 h-4 text-slate-400" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))

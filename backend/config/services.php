@@ -19,4 +19,9 @@ return [
         'api_key' => env('GEMINI_API_KEY', ''),
         'default_model' => env('GEMINI_API_MODEL', 'gemini-2.5-flash'),
     ],
+
+    'kcell' => [
+        'url' => env('KCELL_API_URL', 'https://balqaragai.vpbx.kcell.kz/crmapi/v1'),
+        'key' => env('KCELL_API_KEY', ''),
+    ],
 ];

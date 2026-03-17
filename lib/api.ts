@@ -322,3 +322,19 @@ export const sip = {
       body: JSON.stringify(data),
     }),
 }
+// ── Kcell VATS Sync ────────────────────────────────────────────────────────
+
+export const kcell = {
+  syncHistory: (period: string = 'today') =>
+    apiFetch<{ message: string; synced_count: number }>('/kcell/sync-history', {
+      method: 'POST',
+      body: JSON.stringify({ period }),
+    }),
+
+  syncCall: (uid: string) =>
+    apiFetch<{ message: string; call: import('./types').Call }>('/kcell/sync-call', {
+      method: 'POST',
+      body: JSON.stringify({ uid }),
+    }),
+}
+

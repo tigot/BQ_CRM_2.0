@@ -158,8 +158,10 @@ export interface Call {
   recordingUrl?: string
   notes?: string
   managerId: string
+  managerName?: string
   startedAt: string
   endedAt?: string
+  durationFormatted?: string
 }
 
 export interface SipConfig {
