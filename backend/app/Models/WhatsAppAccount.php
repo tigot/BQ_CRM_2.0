@@ -17,6 +17,7 @@ final class WhatsAppAccount extends Model
     protected $fillable = [
         'phone', 'name', 'status', 'qr_code',
         'session_data', 'assigned_agent_ids', 'is_active',
+        'default_agent_id',
     ];
 
     protected $hidden = ['session_data'];
@@ -32,6 +33,11 @@ final class WhatsAppAccount extends Model
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class);
+    }
+
+    public function defaultAgent(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(AIAgent::class, 'default_agent_id');
     }
 
     public function isConnected(): bool

@@ -17,6 +17,6 @@ return [
 
     'google_gemini' => [
         'api_key' => env('GEMINI_API_KEY', ''),
-        'default_model' => env('GEMINI_API_MODEL', 'gemini-1.5-flash'),
+        'default_model' => env('GEMINI_API_MODEL', 'gemini-2.5-flash'),
     ],
 ];

@@ -203,15 +203,22 @@ final class ConversationController extends Controller
             $conversation->update(['status' => 'active']);
         }
 
-        // Авто-распределение агента, если он не назначен или назначен неактивный/удаленный
+        // Умное динамическое распределение агента
         if ($conversation->handled_by === 'ai') {
-            $currentAgent = $conversation->currentAgent;
-            if (!$currentAgent || !$currentAgent->is_active) {
-                $agent = $this->findBestAgent((int)$data['whatsapp_account_id'], $data['content']);
-                if ($agent) {
-                    $conversation->update(['current_agent_id' => $agent->id]);
-                    $conversation->load('currentAgent');
-                }
+            $bestAgent = $this->findBestAgent((int)$data['whatsapp_account_id'], $data['content']);
+            
+            if ($bestAgent && $conversation->current_agent_id != $bestAgent->id) {
+                Log::info("[AI Router] Переключение агента", [
+                    'conv_id' => $conversation->id,
+                    'from_agent' => $conversation->current_agent_id,
+                    'to_agent' => $bestAgent->id,
+                    'reason' => 'best_match_found'
+                ]);
+                $conversation->update(['current_agent_id' => $bestAgent->id]);
+                // Сбрасываем связь чтобы fresh() в Job подтянул верного агента
+                $conversation->unsetRelation('currentAgent');
+            } elseif (!$conversation->current_agent_id && $bestAgent) {
+                $conversation->update(['current_agent_id' => $bestAgent->id]);
             }
         }
 
@@ -228,7 +235,7 @@ final class ConversationController extends Controller
             'sender' => 'client',
             'whatsapp_msg_id' => $data['whatsapp_msg_id'] ?? null,
             'status' => 'read',
-            'timestamp' => isset($data['timestamp']) ? \Carbon\Carbon::createFromTimestamp($data['timestamp']) : now(),
+            'timestamp' => now(), // Используем точное время сервера в зоне Almaty
         ]);
 
         $conversation->increment('unread_count');
@@ -247,34 +254,46 @@ final class ConversationController extends Controller
         return response()->json(['status' => 'ok']);
     }
 
-    /**
-     * Поиск наиболее подходящего агента на основе текста сообщения и привязки к аккаунту.
-     */
     private function findBestAgent(int $accountId, string $content): ?\App\Models\AIAgent
     {
-        // 1. Получаем всех активных агентов
+        // 0. ПРИОРИТЕТ: Главный агент аккаунта (например, Роутер)
+        $account = \App\Models\WhatsAppAccount::find($accountId);
+        if ($account && $account->default_agent_id) {
+            $defaultAgent = \App\Models\AIAgent::where('id', $account->default_agent_id)
+                ->where('is_active', true)
+                ->first();
+            if ($defaultAgent) {
+                Log::debug("[AI Router] Выбран ГЛАВНЫЙ агент аккаунта: {$defaultAgent->name}");
+                return $defaultAgent;
+            }
+        }
+
         $activeAgents = \App\Models\AIAgent::where('is_active', true)->get();
         if ($activeAgents->isEmpty()) {
+            Log::warning("[AI Router] Нет вообще ни одного активного агента");
             return null;
         }
 
         $content = mb_strtolower($content);
-
-        // 2. Сначала ищем тех, кто привязан к этому WhatsApp аккаунту И имеет подходящий триггер
+        
+        // 1. Приоритет триггерам (кто угодно, кто "узнал" суть проблемы)
         foreach ($activeAgents as $agent) {
-            if ($agent->handlesWhatsAppAccount($accountId) && $agent->matchesTrigger($content)) {
+            if ($agent->matchesTrigger($content)) {
+                Log::debug("[AI Router] Агент '{$agent->name}' узнал триггер в сообщении");
                 return $agent;
             }
         }
 
-        // 3. Если по триггеру не нашли, ищем любого агента, привязанного к этому аккаунту (как дефолтный)
+        // 2. Если триггеры не сработали, ищем примету к аккаунту
         foreach ($activeAgents as $agent) {
             if ($agent->handlesWhatsAppAccount($accountId)) {
+                Log::debug("[AI Router] Выбран по привязке к аккаунту: {$agent->name}");
                 return $agent;
             }
         }
 
-        // 4. Если к аккаунту никто не привязан — берем глобального первого активного
+        // 3. Последний шанс — первый активный
+        Log::debug("[AI Router] Фоллбэк на первого агента: " . $activeAgents->first()->name);
         return $activeAgents->first();
     }
 }

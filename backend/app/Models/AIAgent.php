@@ -57,8 +57,12 @@ final class AIAgent extends Model
     public function matchesTrigger(string $message): bool
     {
         $message = mb_strtolower($message);
-        foreach ($this->triggers ?? [] as $trigger) {
-            if (str_contains($message, mb_strtolower($trigger))) {
+        $triggers = $this->triggers ?? [];
+        
+        foreach ($triggers as $trigger) {
+            $normalizedTrigger = mb_strtolower(trim((string)$trigger));
+            // Используем mb_stripos для работы с многобайтными строками (русский язык)
+            if (!empty($normalizedTrigger) && mb_stripos($message, $normalizedTrigger) !== false) {
                 return true;
             }
         }

@@ -209,6 +209,7 @@ export default function AgentsPage() {
                       is_active: agentData.isActive,
                       assigned_whatsapp_ids: agentData.assignedWhatsAppIds,
                       response_delay: agentData.responseDelay,
+                      model: agentData.model || 'gemini-2.5-flash',
                     }
                     const res = await agentsApi.create(payload as any)
                     const newAgent = (res as any).data || res
@@ -424,6 +425,7 @@ export default function AgentsPage() {
                     is_active: updated.isActive,
                     assigned_whatsapp_ids: updated.assignedWhatsAppIds,
                     response_delay: updated.responseDelay,
+                    model: updated.model || 'gemini-2.5-flash',
                   }
                   const res = await agentsApi.update(updated.id, payload as any)
                   const updatedAgent = (res as any).data || res
@@ -560,7 +562,7 @@ function AgentSettings({
               <FieldLabel htmlFor="edit-name">Название</FieldLabel>
               <Input
                 id="edit-name"
-                value={editedAgent.name}
+                value={editedAgent.name || ''}
                 onChange={(e) => setEditedAgent({ ...editedAgent, name: e.target.value })}
               />
             </Field>
@@ -568,7 +570,7 @@ function AgentSettings({
               <FieldLabel htmlFor="edit-description">Описание</FieldLabel>
               <Input
                 id="edit-description"
-                value={editedAgent.description}
+                value={editedAgent.description || ''}
                 onChange={(e) => setEditedAgent({ ...editedAgent, description: e.target.value })}
               />
             </Field>
@@ -576,7 +578,7 @@ function AgentSettings({
               <FieldLabel htmlFor="edit-triggers">Триггеры</FieldLabel>
               <Input
                 id="edit-triggers"
-                value={editedAgent.triggers.join(', ')}
+                value={(editedAgent.triggers || []).join(', ')}
                 onChange={(e) => setEditedAgent({
                   ...editedAgent,
                   triggers: e.target.value.split(',').map(t => t.trim()).filter(Boolean),
@@ -595,6 +597,15 @@ function AgentSettings({
                 })}
               />
             </Field>
+            <Field>
+              <FieldLabel htmlFor="edit-model">Модель ИИ</FieldLabel>
+              <Input
+                id="edit-model"
+                value={editedAgent.model || 'gemini-2.5-flash'}
+                onChange={(e) => setEditedAgent({ ...editedAgent, model: e.target.value })}
+                placeholder="gemini-2.5-flash"
+              />
+            </Field>
           </FieldGroup>
         </TabsContent>
 
@@ -603,7 +614,7 @@ function AgentSettings({
             <FieldLabel htmlFor="edit-prompt">Системный промпт</FieldLabel>
             <Textarea
               id="edit-prompt"
-              value={editedAgent.systemPrompt}
+              value={editedAgent.systemPrompt || ''}
               onChange={(e) => setEditedAgent({ ...editedAgent, systemPrompt: e.target.value })}
               className="min-h-[300px] font-mono text-sm"
             />
@@ -622,7 +633,7 @@ function AgentSettings({
               <FieldLabel htmlFor="knowledge-json">Данные (JSON)</FieldLabel>
               <Textarea
                 id="knowledge-json"
-                value={JSON.stringify(editedAgent.knowledgeBase, null, 2)}
+                value={JSON.stringify(editedAgent.knowledgeBase || {}, null, 2)}
                 onChange={(e) => {
                   try {
                     const parsed = JSON.parse(e.target.value)
@@ -650,7 +661,7 @@ function AgentSettings({
                     <p className="text-xs text-muted-foreground">{wa.phone}</p>
                   </div>
                   <Switch 
-                    checked={editedAgent.assignedWhatsAppIds?.includes(wa.id)}
+                    checked={(editedAgent.assignedWhatsAppIds || []).includes(wa.id)}
                     onCheckedChange={(checked) => {
                       const ids = editedAgent.assignedWhatsAppIds || []
                       if (checked) {

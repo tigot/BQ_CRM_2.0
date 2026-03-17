@@ -29,25 +29,44 @@ final class ProcessAIResponse implements ShouldQueue
 
     public function handle(WhatsAppService $whatsAppService): void
     {
-        $conversation = $this->conversation->fresh(['currentAgent']);
-        $agent = $conversation?->currentAgent;
-
-        if (!$agent || !$agent->is_active) {
-            logger()->info('AI Job: нет активного агента', ['conversation' => $conversation->id]);
+        // Принудительно обновляем данные диалога из БД
+        $conversation = $this->conversation->fresh(['currentAgent', 'whatsappAccount']);
+        
+        if (!$conversation || !$conversation->current_agent_id) {
             return;
         }
 
-        // Загрузить контекст (последние N сообщений)
+        // --- ЛОГИКА НАКОПЛЕНИЯ (Debouncing) ---
+        // Если в этом диалоге есть сообщение от КЛИЕНТА, пришедшее ПОСЛЕ текущего сообщения (входящего в этот Job),
+        // значит клиент еще пишет, и мы пропускаем этот ответ. Ответит следующая задача в очереди.
+        $hasNewerMessage = $conversation->messages()
+            ->where('sender', 'client')
+            ->where('timestamp', '>', $this->incomingMessage->timestamp)
+            ->exists();
+
+        if ($hasNewerMessage) {
+            logger()->debug("[AI Debounce] Пропуск ответа для диалога {$conversation->id}, т.к. пришло новое сообщение.");
+            return;
+        }
+
+        $agent = $conversation->currentAgent;
+        if (!$agent || !$agent->is_active) {
+            return;
+        }
+
+        // Загрузить контекст (последние сообщения)
         $contextMessages = $conversation->messages()
             ->latest('timestamp')
-            ->limit($agent->max_context_messages)
+            ->limit($agent->max_context_messages ?? 20)
             ->get()
             ->reverse();
 
         $aiText = '';
-
         try {
-            if (str_contains(strtolower($agent->model), 'gemini')) {
+            // Принудительно используем 2.5 flash если не задано иное
+            $model = $agent->model ?: 'gemini-2.5-flash';
+            
+            if (str_contains(strtolower($model), 'gemini')) {
                 $aiText = $this->getGeminiResponse($agent, $contextMessages);
             } else {
                 $aiText = $this->getOpenAIResponse($agent, $contextMessages);
@@ -56,6 +75,26 @@ final class ProcessAIResponse implements ShouldQueue
             if (empty($aiText)) {
                 logger()->warning('AI Job: пустой ответ', ['conversation' => $conversation->id]);
                 return;
+            }
+
+            // ПРОВЕРКА НА МАРШРУТИЗАЦИЮ (Команда ROUTE_TO: ID)
+            if (preg_match('/ROUTE_TO:\s*(\d+)/i', $aiText, $matches)) {
+                $targetAgentId = (int) $matches[1];
+                
+                // Защита от зацикливания (не переключать на того же самого)
+                if ($targetAgentId != $agent->id) {
+                    logger()->info("[AI Router] Динамическое переключение через ИИ", [
+                        'conv_id' => $conversation->id,
+                        'from' => $agent->id,
+                        'to' => $targetAgentId
+                    ]);
+
+                    $conversation->update(['current_agent_id' => $targetAgentId]);
+                    
+                    // Сразу запускаем обработку для нового агента, чтобы клиент не ждал
+                    self::dispatch($conversation, $this->incomingMessage);
+                    return;
+                }
             }
 
             // Сохранить ответ AI в БД
@@ -118,7 +157,7 @@ final class ProcessAIResponse implements ShouldQueue
     private function getGeminiResponse($agent, $contextMessages): string
     {
         $apiKey = config('services.google_gemini.api_key');
-        $model = $agent->model;
+        $model = $agent->model ?: 'gemini-2.5-flash';
         $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}";
 
         $contents = [];
@@ -137,29 +176,70 @@ final class ProcessAIResponse implements ShouldQueue
             'generationConfig' => [
                 'temperature' => 0.7,
                 'maxOutputTokens' => 1000,
-            ]
+            ],
+            'safetySettings' => [
+                ['category' => 'HARM_CATEGORY_HARASSMENT', 'threshold' => 'BLOCK_NONE'],
+                ['category' => 'HARM_CATEGORY_HATE_SPEECH', 'threshold' => 'BLOCK_NONE'],
+                ['category' => 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'threshold' => 'BLOCK_NONE'],
+                ['category' => 'HARM_CATEGORY_DANGEROUS_CONTENT', 'threshold' => 'BLOCK_NONE'],
+            ],
         ];
 
-        $response = \Illuminate\Support\Facades\Http::withoutVerifying()->post($url, $payload);
+        /** @var \Illuminate\Http\Client\Response $response */
+        $response = \Illuminate\Support\Facades\Http::acceptJson()
+            ->withoutVerifying()
+            ->post($url, $payload);
 
         if (!$response->successful()) {
-            throw new \Exception("Gemini API error: " . $response->body());
+            $errorBody = $response->body();
+            logger()->error('Gemini API Error', ['body' => $errorBody]);
+            throw new \Exception("Gemini API error: " . $errorBody);
         }
 
-        return trim($response->json('candidates.0.content.parts.0.text') ?? '');
+        $json = $response->json();
+        $aiText = trim($json['candidates'][0]['content']['parts'][0]['text'] ?? '');
+        
+        if (empty($aiText)) {
+            logger()->warning('Gemini вернул пустой ответ или заблокировал контент', [
+                'response' => $response->json()
+            ]);
+        }
+
+        return $aiText;
     }
 
     private function prepareSystemPrompt($agent): string
     {
-        $now = \Carbon\Carbon::now()->locale('ru');
-        $dateTimeInfo = "Текущая дата и время: " . $now->translatedFormat('l, d F Y, H:i') . ".\n";
-        $dateTimeInfo .= "Используй эту информацию, если клиент спрашивает о времени, датах или возможности записи.\n\n";
+        /** @var \Carbon\Carbon $now */
+        $now = \Carbon\Carbon::now('Asia/Almaty')->locale('ru');
+        
+        $prompt = "### КОНТЕКСТ СИСТЕМЫ\n";
+        $prompt .= "Текущая дата и время: " . $now->translatedFormat('l, d F Y, H:i') . ".\n";
+        $prompt .= "ТВОЯ РОЛЬ: **{$agent->name}**\n";
+        $prompt .= "ТВОЯ СПЕЦИАЛИЗАЦИЯ: " . ($agent->description ?: 'Общие вопросы') . "\n\n";
 
-        $prompt = $dateTimeInfo . $agent->system_prompt;
+        // --- ДИНАМИЧЕСКИЙ СПИСОК АГЕНТОВ ДЛЯ РОУТИНГА ---
+        $activeAgents = \App\Models\AIAgent::where('is_active', true)
+            ->where('id', '!=', $agent->id)
+            ->get(['id', 'name', 'description']);
+
+        if ($activeAgents->isNotEmpty()) {
+            $prompt .= "### ПРАВИЛА ПЕРЕКЛЮЧЕНИЯ (ROUTING)\n";
+            $prompt .= "Если запрос клиента НЕ относится к твоей специализации, но подходит под описание одного из специалистов ниже, ты ОБЯЗАН ответить СТРОГО одной командой `ROUTE_TO: [ID]`. В этом случае НЕ пиши никакого приветствия или текста, ТОЛЬКО команду.\n\n";
+            
+            foreach ($activeAgents as $otherAgent) {
+                $description = $otherAgent->description ?: 'Нет описания';
+                $prompt .= "- **ID {$otherAgent->id}**: {$otherAgent->name} ({$description})\n";
+            }
+            $prompt .= "\n";
+        }
+
+        $prompt .= "### ТВОИ ИНСТРУКЦИИ:\n" . $agent->system_prompt;
         
         if ($agent->knowledge_base) {
-            $prompt .= "\n\n===База знаний===\n" . json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            $prompt .= "\n\n### БАЗА ЗНАНИЙ\n" . json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         }
+        
         return $prompt;
     }
 

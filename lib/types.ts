@@ -137,6 +137,8 @@ export interface AIAgent {
   isActive: boolean
   assignedWhatsAppIds: string[]
   responseDelay?: number
+  model?: string
+  maxContextMessages?: number
   createdAt: string
   updatedAt: string
 }
