@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Resources\WhatsAppAccountResource;
+use App\Models\WhatsAppAccount;
+use App\Services\WhatsAppService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+final class WhatsAppAccountController extends Controller
+{
+    public function __construct(private readonly WhatsAppService $whatsAppService) {}
+
+    public function index(): AnonymousResourceCollection
+    {
+        return WhatsAppAccountResource::collection(WhatsAppAccount::all());
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'unique:whatsapp_accounts'],
+            'name' => ['required', 'string'],
+            'assigned_agent_ids' => ['nullable', 'array'],
+        ]);
+
+        $account = WhatsAppAccount::create($data);
+
+        return response()->json(new WhatsAppAccountResource($account), 201);
+    }
+
+    public function show(WhatsAppAccount $whatsappAccount): WhatsAppAccountResource
+    {
+        return new WhatsAppAccountResource($whatsappAccount);
+    }
+
+    public function update(Request $request, WhatsAppAccount $whatsappAccount): WhatsAppAccountResource
+    {
+        $data = $request->validate([
+            'name' => ['sometimes', 'string'],
+            'assigned_agent_ids' => ['nullable', 'array'],
+            'is_active' => ['boolean'],
+        ]);
+
+        $whatsappAccount->update($data);
+
+        return new WhatsAppAccountResource($whatsappAccount);
+    }
+
+    public function destroy(WhatsAppAccount $whatsappAccount): JsonResponse
+    {
+        // Отключить если подключён
+        if ($whatsappAccount->isConnected()) {
+            $this->whatsAppService->disconnect($whatsappAccount->id);
+        }
+        $whatsappAccount->delete();
+
+        return response()->json(['message' => 'Аккаунт удалён']);
+    }
+
+    public function connect(WhatsAppAccount $whatsappAccount): JsonResponse
+    {
+        $result = $this->whatsAppService->initSession($whatsappAccount->id);
+
+        $whatsappAccount->update(['status' => 'connecting']);
+
+        return response()->json([
+            'message' => 'Инициализация подключения...',
+            'status' => 'connecting',
+        ]);
+    }
+
+    public function disconnect(WhatsAppAccount $whatsappAccount): JsonResponse
+    {
+        $this->whatsAppService->disconnect($whatsappAccount->id);
+        $whatsappAccount->update(['status' => 'disconnected', 'qr_code' => null]);
+
+        return response()->json(['message' => 'Отключено']);
+    }
+
+    public function getQR(WhatsAppAccount $whatsappAccount): JsonResponse
+    {
+        return response()->json([
+            'qr_code' => $whatsappAccount->qr_code,
+            'status' => $whatsappAccount->status,
+        ]);
+    }
+
+    /**
+     * Внутренний endpoint для Node.js — список ID аккаунтов для авто-восстановления
+     */
+    public function activeAccounts(\Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
+    {
+        if ($request->header('X-Secret') !== config('services.whatsapp.secret')) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $ids = WhatsAppAccount::where('is_active', true)
+            ->whereIn('status', ['connected', 'connecting', 'qr_required'])
+            ->pluck('id');
+
+        return response()->json(['accounts' => $ids]);
+    }
+
+    /**
+     * Вебхук от Node.js сервиса (обновление QR / статуса)
+     */
+    public function statusWebhook(Request $request): JsonResponse
+    {
+        if ($request->header('X-WhatsApp-Secret') !== config('services.whatsapp.secret')) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $data = $request->validate([
+            'account_id' => ['required'],
+            'status' => ['required', 'in:connected,disconnected,connecting,qr_required'],
+            'qr_code' => ['nullable', 'string'],
+        ]);
+
+        $account = WhatsAppAccount::findOrFail($data['account_id']);
+        $account->update([
+            'status' => $data['status'],
+            'qr_code' => $data['qr_code'] ?? $account->qr_code,
+        ]);
+
+        // Бродкаст изменения статуса
+        broadcast(new \App\Events\WhatsAppStatusChanged($account));
+
+        return response()->json(['status' => 'ok']);
+    }
+}

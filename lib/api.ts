@@ -1,0 +1,299 @@
+/**
+ * API клиент для Laravel backend
+ */
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'
+const TOKEN_KEY = 'crm_token'
+
+// ── Token helpers ──────────────────────────────────────────────────────────
+
+export function getToken(): string | null {
+  if (typeof window === 'undefined') return null
+  return localStorage.getItem(TOKEN_KEY)
+}
+
+export function setToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token)
+}
+
+export function removeToken(): void {
+  localStorage.removeItem(TOKEN_KEY)
+}
+
+// ── Base fetch ─────────────────────────────────────────────────────────────
+
+async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const token = getToken()
+
+  const headers: HeadersInit = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: 'Network error' }))
+    throw new Error(err.message || `HTTP ${res.status}`)
+  }
+
+  // 204 No Content
+  if (res.status === 204) return undefined as T
+
+  return res.json()
+}
+
+// ── Auth ───────────────────────────────────────────────────────────────────
+
+export const auth = {
+  login: (email: string, password: string) =>
+    apiFetch<{ user: import('./types').User; token: string }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+
+  logout: () =>
+    apiFetch('/auth/logout', { method: 'POST' }),
+
+  me: () =>
+    apiFetch<import('./types').User>('/auth/me'),
+}
+
+// ── Dashboard ──────────────────────────────────────────────────────────────
+
+export const dashboard = {
+  stats: () =>
+    apiFetch<import('./types').DashboardStats>('/dashboard/stats'),
+
+  activities: () =>
+    apiFetch<import('./types').Activity[]>('/dashboard/activities'),
+}
+
+// ── Leads ──────────────────────────────────────────────────────────────────
+
+export const leads = {
+  list: (params?: Record<string, string | number>) => {
+    const qs = params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''
+    return apiFetch<{ data: import('./types').Lead[]; meta: { total: number; last_page: number } }>(`/leads${qs}`)
+  },
+
+  get: (id: string) =>
+    apiFetch<{ data: import('./types').Lead }>(`/leads/${id}`),
+
+  create: (data: Partial<import('./types').Lead>) =>
+    apiFetch<{ data: import('./types').Lead }>('/leads', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: Partial<import('./types').Lead>) =>
+    apiFetch<{ data: import('./types').Lead }>(`/leads/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  updateStatus: (id: string, status: string) =>
+    apiFetch(`/leads/${id}/status`, {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    }),
+
+  delete: (id: string) =>
+    apiFetch(`/leads/${id}`, { method: 'DELETE' }),
+
+  addNote: (id: string, content: string) =>
+    apiFetch(`/leads/${id}/notes`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+
+  convert: (id: string) =>
+    apiFetch(`/leads/${id}/convert`, { method: 'POST' }),
+}
+
+// ── Clients ────────────────────────────────────────────────────────────────
+
+export const clients = {
+  list: (params?: Record<string, string | number>) => {
+    const qs = params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''
+    return apiFetch<{ data: import('./types').Client[]; meta: { total: number; last_page: number } }>(`/clients${qs}`)
+  },
+
+  get: (id: string) =>
+    apiFetch<{ data: import('./types').Client }>(`/clients/${id}`),
+
+  create: (data: Partial<import('./types').Client>) =>
+    apiFetch<{ data: import('./types').Client }>('/clients', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: Partial<import('./types').Client>) =>
+    apiFetch<{ data: import('./types').Client }>(`/clients/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  delete: (id: string) =>
+    apiFetch(`/clients/${id}`, { method: 'DELETE' }),
+
+  addNote: (id: string, content: string) =>
+    apiFetch(`/clients/${id}/notes`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+}
+
+// ── Deals ──────────────────────────────────────────────────────────────────
+
+export const deals = {
+  list: (params?: Record<string, string | number>) => {
+    const qs = params ? '?' + new URLSearchParams(params as Record<string, string>).toString() : ''
+    return apiFetch<{ data: import('./types').Deal[] }>(`/deals${qs}`)
+  },
+
+  get: (id: string) =>
+    apiFetch<{ data: import('./types').Deal }>(`/deals/${id}`),
+
+  create: (data: Partial<import('./types').Deal>) =>
+    apiFetch<{ data: import('./types').Deal }>('/deals', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: Partial<import('./types').Deal>) =>
+    apiFetch<{ data: import('./types').Deal }>(`/deals/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  updateStage: (id: string, stage: string) =>
+    apiFetch(`/deals/${id}/stage`, {
+      method: 'PUT',
+      body: JSON.stringify({ stage }),
+    }),
+
+  delete: (id: string) =>
+    apiFetch(`/deals/${id}`, { method: 'DELETE' }),
+
+  addNote: (id: string, content: string) =>
+    apiFetch(`/deals/${id}/notes`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+}
+
+// ── Conversations ──────────────────────────────────────────────────────────
+
+export const conversations = {
+  list: (params?: Record<string, string>) => {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : ''
+    return apiFetch<{ data: import('./types').Conversation[] }>(`/conversations${qs}`)
+  },
+
+  get: (id: string) =>
+    apiFetch<{ data: import('./types').Conversation }>(`/conversations/${id}`),
+
+  messages: (id: string) =>
+    apiFetch<{ data: import('./types').Message[] }>(`/conversations/${id}/messages`),
+
+  sendMessage: (id: string, content: string) =>
+    apiFetch<{ data: import('./types').Message }>(`/conversations/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+
+  assignManager: (id: string, managerId: string) =>
+    apiFetch(`/conversations/${id}/assign-manager`, {
+      method: 'PUT',
+      body: JSON.stringify({ manager_id: managerId }),
+    }),
+
+  handOffToAI: (id: string, agentId?: string) =>
+    apiFetch(`/conversations/${id}/hand-off-ai`, {
+      method: 'PUT',
+      body: JSON.stringify({ agent_id: agentId }),
+    }),
+
+  markAsRead: (id: string) =>
+    apiFetch(`/conversations/${id}/read`, { method: 'PUT' }),
+
+  resolve: (id: string) =>
+    apiFetch(`/conversations/${id}/resolve`, { method: 'PUT' }),
+}
+
+// ── WhatsApp Accounts ──────────────────────────────────────────────────────
+
+export const whatsapp = {
+  list: () =>
+    apiFetch<{ data: import('./types').WhatsAppAccount[] }>('/whatsapp'),
+
+  create: (data: { phone: string; name: string; assigned_agent_ids?: string[] }) =>
+    apiFetch<{ data: import('./types').WhatsAppAccount }>('/whatsapp', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  connect: (id: string) =>
+    apiFetch(`/whatsapp/${id}/connect`, { method: 'POST' }),
+
+  disconnect: (id: string) =>
+    apiFetch(`/whatsapp/${id}/disconnect`, { method: 'POST' }),
+
+  delete: (id: string) =>
+    apiFetch(`/whatsapp/${id}`, { method: 'DELETE' }),
+
+  getQR: (id: string) =>
+    apiFetch<{ qr_code: string | null; status: string }>(`/whatsapp/${id}/qr`),
+}
+
+// ── AI Agents ──────────────────────────────────────────────────────────────
+
+export const agents = {
+  list: () =>
+    apiFetch<{ data: import('./types').AIAgent[] }>('/agents'),
+
+  get: (id: string) =>
+    apiFetch<{ data: import('./types').AIAgent }>(`/agents/${id}`),
+
+  create: (data: Partial<import('./types').AIAgent>) =>
+    apiFetch<{ data: import('./types').AIAgent }>('/agents', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: Partial<import('./types').AIAgent>) =>
+    apiFetch<{ data: import('./types').AIAgent }>(`/agents/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  toggle: (id: string) =>
+    apiFetch(`/agents/${id}/toggle`, { method: 'PUT' }),
+
+  test: (id: string, message: string) =>
+    apiFetch<{ response: string }>(`/agents/${id}/test`, {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    }),
+
+  delete: (id: string) =>
+    apiFetch(`/agents/${id}`, { method: 'DELETE' }),
+}
+
+// ── Calls ──────────────────────────────────────────────────────────────────
+
+export const calls = {
+  list: (params?: Record<string, string>) => {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : ''
+    return apiFetch<{ data: import('./types').Call[] }>(`/calls${qs}`)
+  },
+
+  get: (id: string) =>
+    apiFetch<{ data: import('./types').Call }>(`/calls/${id}`),
+}

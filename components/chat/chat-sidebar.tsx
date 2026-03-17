@@ -7,16 +7,17 @@ import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Search, Bot, User, Filter, Maximize2 } from 'lucide-react'
+import { Search, Bot, User, Maximize2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Conversation } from '@/lib/types'
-import { aiAgents, users } from '@/lib/data'
+import { Loader2 } from 'lucide-react'
 import Link from 'next/link'
 
 interface ChatSidebarProps {
   conversations: Conversation[]
   selectedId?: string
   onSelect: (conversation: Conversation) => void
+  loading?: boolean
 }
 
 type FilterType = 'all' | 'ai' | 'manager' | 'unread'
@@ -40,7 +41,7 @@ function formatTimeAgo(dateString: string): string {
   })
 }
 
-export function ChatSidebar({ conversations, selectedId, onSelect }: ChatSidebarProps) {
+export function ChatSidebar({ conversations, selectedId, onSelect, loading }: ChatSidebarProps) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<FilterType>('all')
 
@@ -109,10 +110,13 @@ export function ChatSidebar({ conversations, selectedId, onSelect }: ChatSidebar
       {/* Conversations list */}
       <ScrollArea className="flex-1">
         <div className="py-1">
+          {loading && conversations.length === 0 && (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+            </div>
+          )}
           {sortedConversations.map((conv) => {
             const isSelected = conv.id === selectedId
-            const agent = conv.currentAgentId ? aiAgents.find(a => a.id === conv.currentAgentId) : null
-            const manager = conv.assignedManagerId ? users.find(u => u.id === conv.assignedManagerId) : null
             const initials = conv.clientName
               ?.split(' ')
               .map((n) => n[0])
@@ -161,15 +165,23 @@ export function ChatSidebar({ conversations, selectedId, onSelect }: ChatSidebar
                     </span>
                   </div>
                   
+                  {/* Номер телефона */}
+                  {conv.clientName && (
+                    <p className="text-xs text-muted-foreground font-mono truncate">
+                      {conv.clientPhone}
+                    </p>
+                  )}
+
                   <div className="flex items-center gap-1 mt-0.5">
-                    {conv.handledBy === 'ai' && agent && (
+                    {conv.handledBy === 'ai' ? (
                       <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
-                        {agent.name}
+                        <Bot className="w-2.5 h-2.5 mr-0.5" />
+                        AI
                       </Badge>
-                    )}
-                    {conv.handledBy === 'manager' && manager && (
+                    ) : (
                       <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
-                        {manager.name.split(' ')[0]}
+                        <User className="w-2.5 h-2.5 mr-0.5" />
+                        Менеджер
                       </Badge>
                     )}
                   </div>

@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+
+final class WhatsAppService
+{
+    private string $baseUrl;
+    private string $secret;
+
+    public function __construct()
+    {
+        $this->baseUrl = config('services.whatsapp.url', 'http://localhost:3001');
+        $this->secret = config('services.whatsapp.secret', '');
+    }
+
+    /**
+     * Инициализировать WhatsApp сессию
+     */
+    public function initSession(int|string $accountId): bool
+    {
+        try {
+            $response = Http::withHeaders($this->headers())
+                ->timeout(10)
+                ->post("{$this->baseUrl}/sessions/{$accountId}/init");
+
+            return $response->successful();
+        } catch (\Exception $e) {
+            Log::error('WhatsApp initSession failed', ['error' => $e->getMessage()]);
+            return false;
+        }
+    }
+
+    /**
+     * Отключить сессию
+     */
+    public function disconnect(int|string $accountId): bool
+    {
+        try {
+            $response = Http::withHeaders($this->headers())
+                ->timeout(10)
+                ->delete("{$this->baseUrl}/sessions/{$accountId}");
+
+            return $response->successful();
+        } catch (\Exception $e) {
+            Log::error('WhatsApp disconnect failed', ['error' => $e->getMessage()]);
+            return false;
+        }
+    }
+
+    /**
+     * Отправить текстовое сообщение
+     */
+    public function sendMessage(int|string $accountId, string $phone, string $message): bool
+    {
+        try {
+            // Форматировать номер для WhatsApp
+            $chatId = $this->formatChatId($phone);
+
+            $response = Http::withHeaders($this->headers())
+                ->timeout(15)
+                ->post("{$this->baseUrl}/sessions/{$accountId}/send", [
+                    'chatId' => $chatId,
+                    'message' => $message,
+                ]);
+
+            if (!$response->successful()) {
+                Log::warning('WhatsApp send failed', [
+                    'accountId' => $accountId,
+                    'phone' => $phone,
+                    'status' => $response->status(),
+                    'body' => $response->body(),
+                ]);
+            }
+
+            return $response->successful();
+        } catch (\Exception $e) {
+            Log::error('WhatsApp sendMessage error', ['error' => $e->getMessage()]);
+            return false;
+        }
+    }
+
+    /**
+     * Получить QR код сессии
+     */
+    public function getQR(int|string $accountId): ?string
+    {
+        try {
+            $response = Http::withHeaders($this->headers())
+                ->timeout(5)
+                ->get("{$this->baseUrl}/sessions/{$accountId}/qr");
+
+            if ($response->successful()) {
+                return $response->json('qr');
+            }
+        } catch (\Exception $e) {
+            Log::error('WhatsApp getQR failed', ['error' => $e->getMessage()]);
+        }
+
+        return null;
+    }
+
+    /**
+     * Форматировать номер в WhatsApp chatId (77001234567@c.us)
+     */
+    private function formatChatId(string $phone): string
+    {
+        // Убрать все нецифровые символы
+        $digits = preg_replace('/\D/', '', $phone);
+
+        // Убрать ведущий 0 если есть (для казахских номеров)
+        if (strlen($digits) === 10 && str_starts_with($digits, '7')) {
+            // уже в нужном формате
+        }
+
+        return "{$digits}@c.us";
+    }
+
+    private function headers(): array
+    {
+        return [
+            'X-Secret' => $this->secret,
+            'Content-Type' => 'application/json',
+            'Accept' => 'application/json',
+        ];
+    }
+}

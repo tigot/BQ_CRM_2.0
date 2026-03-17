@@ -1,108 +1,191 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { ChatSidebar } from '@/components/chat/chat-sidebar'
 import { ChatWindow } from '@/components/chat/chat-window'
 import { EmptyChatState } from '@/components/chat/empty-chat-state'
-import { conversations, messages as allMessages, aiAgents, users } from '@/lib/data'
+import { conversations as convApi, auth } from '@/lib/api'
 import type { Conversation, Message } from '@/lib/types'
 
 export default function ChatPage() {
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null)
-  const [conversationsList, setConversationsList] = useState<Conversation[]>(conversations)
-  const [messagesList, setMessagesList] = useState<Message[]>(allMessages)
+  const [conversationsList, setConversationsList] = useState<Conversation[]>([])
+  const [messagesList, setMessagesList] = useState<Message[]>([])
+  const [loadingConvs, setLoadingConvs] = useState(true)
+  const [loadingMsgs, setLoadingMsgs] = useState(false)
+  const [currentUser, setCurrentUser] = useState<{ id: string; name: string } | null>(null)
 
-  // Select first conversation by default
+  const selectedIdRef = useRef<string | null>(null)
+  selectedIdRef.current = selectedConversation?.id ?? null
+
+  // ── Получить текущего пользователя ─────────────────────────────────────────
   useEffect(() => {
-    if (conversationsList.length > 0 && !selectedConversation) {
-      setSelectedConversation(conversationsList[0])
+    auth.me().then((u) => setCurrentUser({ id: String(u.id), name: u.name })).catch(() => {})
+  }, [])
+
+  // ── Загрузка списка разговоров ─────────────────────────────────────────────
+  const fetchConversations = useCallback(async () => {
+    try {
+      const res = await convApi.list()
+      const list: Conversation[] = Array.isArray(res)
+        ? res
+        : (res as { data: Conversation[] }).data ?? []
+
+      setConversationsList(list)
+
+      // Автовыбор первого если ничего не выбрано
+      if (!selectedIdRef.current && list.length > 0) {
+        setSelectedConversation(list[0])
+      }
+    } catch {
+      // тихо
+    } finally {
+      setLoadingConvs(false)
     }
-  }, [conversationsList, selectedConversation])
+  }, [])
 
-  const handleSelectConversation = (conv: Conversation) => {
+  // Polling разговоров каждые 5с
+  useEffect(() => {
+    fetchConversations()
+    const id = setInterval(fetchConversations, 5000)
+    return () => clearInterval(id)
+  }, [fetchConversations])
+
+  // ── Загрузка сообщений выбранного разговора ────────────────────────────────
+  const fetchMessages = useCallback(async (convId: string) => {
+    try {
+      const res = await convApi.messages(convId)
+      const msgs: Message[] = Array.isArray(res)
+        ? res
+        : (res as { data: Message[] }).data ?? []
+      // Сортируем по времени ASC
+      msgs.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+      setMessagesList(msgs)
+    } catch {
+      // тихо
+    }
+  }, [])
+
+  // Polling сообщений каждые 3с
+  useEffect(() => {
+    if (!selectedConversation) {
+      setMessagesList([])
+      return
+    }
+    setLoadingMsgs(true)
+    fetchMessages(selectedConversation.id).finally(() => setLoadingMsgs(false))
+
+    const id = setInterval(() => {
+      if (selectedIdRef.current) fetchMessages(selectedIdRef.current)
+    }, 3000)
+    return () => clearInterval(id)
+  }, [selectedConversation?.id, fetchMessages])
+
+  // ── Выбор разговора ────────────────────────────────────────────────────────
+  const handleSelectConversation = useCallback(async (conv: Conversation) => {
     setSelectedConversation(conv)
-    // Mark as read
-    setConversationsList(prev =>
-      prev.map(c => c.id === conv.id ? { ...c, unreadCount: 0 } : c)
-    )
-  }
+    // Пометить как прочитанное
+    try {
+      await convApi.markAsRead(conv.id)
+      setConversationsList((prev) =>
+        prev.map((c) => (c.id === conv.id ? { ...c, unreadCount: 0 } : c))
+      )
+    } catch {
+      // тихо
+    }
+  }, [])
 
-  const handleSendMessage = (content: string) => {
+  // ── Отправка сообщения ─────────────────────────────────────────────────────
+  const handleSendMessage = useCallback(async (content: string) => {
     if (!selectedConversation) return
 
-    const newMessage: Message = {
-      id: `msg_${Date.now()}`,
+    // Оптимистичное обновление
+    const optimistic: Message = {
+      id: `opt_${Date.now()}`,
       conversationId: selectedConversation.id,
       content,
       fromMe: true,
-      sender: selectedConversation.handledBy === 'ai' ? 'ai' : 'manager',
-      senderName: selectedConversation.handledBy === 'ai'
-        ? aiAgents.find(a => a.id === selectedConversation.currentAgentId)?.name
-        : users.find(u => u.id === selectedConversation.assignedManagerId)?.name,
-      agentId: selectedConversation.handledBy === 'ai' ? selectedConversation.currentAgentId : undefined,
-      agentName: selectedConversation.handledBy === 'ai'
-        ? aiAgents.find(a => a.id === selectedConversation.currentAgentId)?.name
-        : undefined,
+      sender: 'manager',
+      senderName: currentUser?.name ?? 'Менеджер',
       timestamp: new Date().toISOString(),
       status: 'sent',
     }
-
-    setMessagesList(prev => [...prev, newMessage])
-    setConversationsList(prev =>
-      prev.map(c =>
+    setMessagesList((prev) => [...prev, optimistic])
+    setConversationsList((prev) =>
+      prev.map((c) =>
         c.id === selectedConversation.id
           ? { ...c, lastMessage: content, lastMessageAt: new Date().toISOString() }
           : c
       )
     )
-  }
 
-  const handleToggleAI = () => {
+    try {
+      const res = await convApi.sendMessage(selectedConversation.id, content)
+      const saved: Message = Array.isArray(res) ? res[0] : (res as { data: Message }).data ?? optimistic
+      // Заменяем оптимистичное на реальное
+      setMessagesList((prev) =>
+        prev.map((m) => (m.id === optimistic.id ? { ...saved } : m))
+      )
+    } catch {
+      // При ошибке оставляем оптимистичное с пометкой
+    }
+  }, [selectedConversation, currentUser])
+
+  // ── Переключение AI / Менеджер ─────────────────────────────────────────────
+  const handleToggleAI = useCallback(async () => {
     if (!selectedConversation) return
 
-    const newHandledBy = selectedConversation.handledBy === 'ai' ? 'manager' : 'ai'
-    
-    setSelectedConversation({
-      ...selectedConversation,
-      handledBy: newHandledBy,
-      currentAgentId: newHandledBy === 'ai' ? 'agent_1' : undefined,
-      assignedManagerId: newHandledBy === 'manager' ? 'user_2' : undefined,
-    })
-    
-    setConversationsList(prev =>
-      prev.map(c =>
-        c.id === selectedConversation.id
-          ? {
-              ...c,
-              handledBy: newHandledBy,
-              currentAgentId: newHandledBy === 'ai' ? 'agent_1' : undefined,
-              assignedManagerId: newHandledBy === 'manager' ? 'user_2' : undefined,
-            }
-          : c
-      )
-    )
-  }
-
-  const conversationMessages = selectedConversation
-    ? messagesList.filter(m => m.conversationId === selectedConversation.id)
-    : []
+    try {
+      if (selectedConversation.handledBy === 'ai') {
+        // Взять себе
+        if (currentUser) {
+          await convApi.assignManager(selectedConversation.id, currentUser.id)
+          setSelectedConversation((prev) =>
+            prev ? { ...prev, handledBy: 'manager', assignedManagerId: currentUser.id, currentAgentId: undefined } : prev
+          )
+          setConversationsList((prev) =>
+            prev.map((c) =>
+              c.id === selectedConversation.id
+                ? { ...c, handledBy: 'manager', assignedManagerId: currentUser.id, currentAgentId: undefined }
+                : c
+            )
+          )
+        }
+      } else {
+        // Передать AI
+        await convApi.handOffToAI(selectedConversation.id)
+        setSelectedConversation((prev) =>
+          prev ? { ...prev, handledBy: 'ai', assignedManagerId: undefined } : prev
+        )
+        setConversationsList((prev) =>
+          prev.map((c) =>
+            c.id === selectedConversation.id
+              ? { ...c, handledBy: 'ai', assignedManagerId: undefined }
+              : c
+          )
+        )
+      }
+    } catch {
+      // тихо
+    }
+  }, [selectedConversation, currentUser])
 
   return (
     <div className="flex h-full">
-      {/* Sidebar with conversations list */}
       <ChatSidebar
         conversations={conversationsList}
         selectedId={selectedConversation?.id}
         onSelect={handleSelectConversation}
+        loading={loadingConvs}
       />
 
-      {/* Chat window */}
       {selectedConversation ? (
         <ChatWindow
           conversation={selectedConversation}
-          messages={conversationMessages}
+          messages={messagesList}
           onSendMessage={handleSendMessage}
           onToggleAI={handleToggleAI}
+          loadingMessages={loadingMsgs}
         />
       ) : (
         <EmptyChatState />

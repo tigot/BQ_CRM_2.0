@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "skills": {
+    "find-skills": {
+      "source": "vercel-labs/skills",
+      "sourceType": "github",
+      "computedHash": "645b891da1edbae76ab79c7b088d4e73397464f8396edaf773c0e01971ce75d6"
+    },
+    "laravel-specialist": {
+      "source": "jeffallan/claude-skills",
+      "sourceType": "github",
+      "computedHash": "3fb2841e7b0e05d64484970fdbb03063327d904c270b2e46b9217b18863132ca"
+    },
+    "whatsapp-web-js": {
+      "source": "goncy/skills",
+      "sourceType": "github",
+      "computedHash": "a9f47e9fc0f23f5483005d59d488d8c38233165ee76828bf8f32082f8d6c256f"
+    }
+  }
+}

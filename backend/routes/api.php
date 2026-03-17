@@ -1,0 +1,84 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\LeadController;
+use App\Http\Controllers\Api\ClientController;
+use App\Http\Controllers\Api\DealController;
+use App\Http\Controllers\Api\ConversationController;
+use App\Http\Controllers\Api\WhatsAppAccountController;
+use App\Http\Controllers\Api\AIAgentController;
+use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\DashboardController;
+
+/*
+|--------------------------------------------------------------------------
+| API Routes
+|--------------------------------------------------------------------------
+*/
+
+Route::prefix('v1')->group(function () {
+
+    // ── Public routes ──────────────────────────────────────────────────
+    Route::post('auth/login', [AuthController::class, 'login']);
+
+    // WhatsApp / SIP webhooks (аутентификация по секрету в заголовке)
+    Route::post('whatsapp/webhook/message', [ConversationController::class, 'handleIncoming']);
+    Route::post('whatsapp/webhook/status', [WhatsAppAccountController::class, 'statusWebhook']);
+    Route::post('calls/incoming', [CallController::class, 'incoming']);
+
+    // Внутренний endpoint для Node.js сервиса
+    Route::get('whatsapp/internal/active-accounts', [WhatsAppAccountController::class, 'activeAccounts']);
+
+    // ── Authenticated routes ───────────────────────────────────────────
+    Route::middleware('auth:sanctum')->group(function () {
+
+        // Auth
+        Route::post('auth/logout', [AuthController::class, 'logout']);
+        Route::get('auth/me', [AuthController::class, 'me']);
+        Route::put('auth/profile', [AuthController::class, 'updateProfile']);
+
+        // Dashboard
+        Route::get('dashboard/stats', [DashboardController::class, 'stats']);
+        Route::get('dashboard/activities', [DashboardController::class, 'activities']);
+
+        // Leads
+        Route::apiResource('leads', LeadController::class);
+        Route::post('leads/{lead}/notes', [LeadController::class, 'addNote']);
+        Route::put('leads/{lead}/status', [LeadController::class, 'updateStatus']);
+        Route::post('leads/{lead}/convert', [LeadController::class, 'convert']);
+
+        // Clients
+        Route::apiResource('clients', ClientController::class);
+        Route::post('clients/{client}/notes', [ClientController::class, 'addNote']);
+
+        // Deals
+        Route::apiResource('deals', DealController::class);
+        Route::put('deals/{deal}/stage', [DealController::class, 'updateStage']);
+        Route::post('deals/{deal}/notes', [DealController::class, 'addNote']);
+
+        // Conversations & Messages
+        Route::get('conversations', [ConversationController::class, 'index']);
+        Route::get('conversations/{conversation}', [ConversationController::class, 'show']);
+        Route::get('conversations/{conversation}/messages', [ConversationController::class, 'messages']);
+        Route::post('conversations/{conversation}/messages', [ConversationController::class, 'sendMessage']);
+        Route::put('conversations/{conversation}/assign-manager', [ConversationController::class, 'assignManager']);
+        Route::put('conversations/{conversation}/hand-off-ai', [ConversationController::class, 'handOffToAI']);
+        Route::put('conversations/{conversation}/read', [ConversationController::class, 'markAsRead']);
+        Route::put('conversations/{conversation}/resolve', [ConversationController::class, 'resolve']);
+
+        // WhatsApp Accounts
+        Route::apiResource('whatsapp', WhatsAppAccountController::class);
+        Route::post('whatsapp/{whatsappAccount}/connect', [WhatsAppAccountController::class, 'connect']);
+        Route::post('whatsapp/{whatsappAccount}/disconnect', [WhatsAppAccountController::class, 'disconnect']);
+        Route::get('whatsapp/{whatsappAccount}/qr', [WhatsAppAccountController::class, 'getQR']);
+
+        // AI Agents
+        Route::apiResource('agents', AIAgentController::class);
+        Route::put('agents/{agent}/toggle', [AIAgentController::class, 'toggle']);
+        Route::post('agents/{agent}/test', [AIAgentController::class, 'test']);
+
+        // Calls
+        Route::apiResource('calls', CallController::class)->only(['index', 'store', 'show', 'update']);
+    });
+});

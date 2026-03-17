@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Resources\CallResource;
+use App\Models\Call;
+use App\Models\Client;
+use App\Models\Lead;
+use App\Events\IncomingCall;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+
+final class CallController extends Controller
+{
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $query = Call::with(['client', 'lead', 'manager'])
+            ->when($request->direction, fn($q) => $q->where('direction', $request->direction))
+            ->when($request->status, fn($q) => $q->where('status', $request->status))
+            ->latest('started_at');
+
+        return CallResource::collection($query->paginate(20));
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string'],
+            'client_id' => ['nullable', 'exists:clients,id'],
+            'client_name' => ['nullable', 'string'],
+            'lead_id' => ['nullable', 'exists:leads,id'],
+            'direction' => ['required', 'in:inbound,outbound'],
+            'status' => ['required', 'in:ringing,active,ended,missed,rejected'],
+            'duration' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string'],
+            'sip_call_id' => ['nullable', 'string'],
+        ]);
+
+        $data['manager_id'] = $request->user()->id;
+
+        $call = Call::create($data);
+        $call->load(['client', 'lead', 'manager']);
+
+        return response()->json(new CallResource($call), 201);
+    }
+
+    public function show(Call $call): CallResource
+    {
+        $call->load(['client', 'lead', 'manager']);
+        return new CallResource($call);
+    }
+
+    public function update(Request $request, Call $call): CallResource
+    {
+        $data = $request->validate([
+            'status' => ['sometimes', 'in:ringing,active,ended,missed,rejected'],
+            'duration' => ['nullable', 'integer'],
+            'notes' => ['nullable', 'string'],
+            'ended_at' => ['nullable', 'date'],
+        ]);
+
+        $call->update($data);
+        $call->load(['client', 'lead', 'manager']);
+
+        return new CallResource($call);
+    }
+
+    /**
+     * SIP входящий звонок (вебхук от SIP провайдера)
+     */
+    public function incoming(Request $request): JsonResponse
+    {
+        $secret = $request->header('X-SIP-Secret');
+        if ($secret !== config('services.sip.webhook_secret')) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $data = $request->validate([
+            'phone' => ['required', 'string'],
+            'manager_id' => ['required', 'exists:users,id'],
+            'sip_call_id' => ['nullable', 'string'],
+        ]);
+
+        // Найти клиента по номеру
+        $phone = preg_replace('/\D/', '', $data['phone']);
+        $client = Client::get()->first(fn($c) => preg_replace('/\D/', '', $c->phone) === $phone);
+        $lead = !$client ? Lead::get()->first(fn($l) => preg_replace('/\D/', '', $l->phone) === $phone) : null;
+
+        $call = Call::create([
+            'phone' => $data['phone'],
+            'client_id' => $client?->id,
+            'client_name' => $client?->name,
+            'lead_id' => $lead?->id,
+            'direction' => 'inbound',
+            'status' => 'ringing',
+            'manager_id' => $data['manager_id'],
+            'sip_call_id' => $data['sip_call_id'] ?? null,
+        ]);
+
+        $call->load(['client', 'lead', 'manager']);
+
+        // Бродкаст звонка менеджеру
+        broadcast(new IncomingCall($call));
+
+        return response()->json(['status' => 'ok', 'call_id' => $call->id]);
+    }
+}

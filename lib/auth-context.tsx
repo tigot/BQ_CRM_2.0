@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
 import type { User, UserRole } from './types'
+import { auth, getToken, setToken, removeToken } from './api'
 
 interface AuthContextType {
   user: Omit<User, 'password'> | null
@@ -13,21 +14,22 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-const STORAGE_KEY = 'crm_auth_user'
+const USER_KEY = 'crm_user'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<Omit<User, 'password'> | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    // Check for stored session
-    const stored = localStorage.getItem(STORAGE_KEY)
-    if (stored) {
+    // Восстановить сессию из localStorage
+    const stored = localStorage.getItem(USER_KEY)
+    const token = getToken()
+    if (stored && token) {
       try {
-        const parsed = JSON.parse(stored)
-        setUser(parsed)
+        setUser(JSON.parse(stored))
       } catch {
-        localStorage.removeItem(STORAGE_KEY)
+        localStorage.removeItem(USER_KEY)
+        removeToken()
       }
     }
     setIsLoading(false)
@@ -35,28 +37,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string): Promise<boolean> => {
     try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      })
-
-      if (!response.ok) {
-        return false
-      }
-
-      const data = await response.json()
-      setUser(data.user)
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data.user))
+      const data = await auth.login(email, password)
+      setToken(data.token)
+      const userData = data.user as Omit<User, 'password'>
+      setUser(userData)
+      localStorage.setItem(USER_KEY, JSON.stringify(userData))
       return true
-    } catch {
+    } catch (e) {
+      console.error('Login failed:', e)
       return false
     }
   }, [])
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    try {
+      await auth.logout()
+    } catch { /* игнорировать ошибку */ }
     setUser(null)
-    localStorage.removeItem(STORAGE_KEY)
+    removeToken()
+    localStorage.removeItem(USER_KEY)
   }, [])
 
   const hasRole = useCallback(

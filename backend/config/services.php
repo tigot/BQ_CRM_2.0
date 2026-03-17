@@ -1,0 +1,17 @@
+<?php
+
+return [
+    'whatsapp' => [
+        'url' => env('WHATSAPP_SERVICE_URL', 'http://localhost:3001'),
+        'secret' => env('WHATSAPP_SERVICE_SECRET', ''),
+    ],
+
+    'sip' => [
+        'webhook_secret' => env('SIP_WEBHOOK_SECRET', ''),
+    ],
+
+    'openai' => [
+        'api_key' => env('OPENAI_API_KEY', ''),
+        'default_model' => env('OPENAI_DEFAULT_MODEL', 'gpt-4o-mini'),
+    ],
+];

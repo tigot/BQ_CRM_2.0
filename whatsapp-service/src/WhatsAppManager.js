@@ -1,0 +1,180 @@
+const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
+const axios = require('axios');
+const QRCode = require('qrcode');
+
+const LARAVEL_URL = process.env.LARAVEL_API_URL || 'http://localhost:8000/api/v1';
+const WA_SECRET = process.env.WHATSAPP_SECRET || '';
+
+/**
+ * Менеджер WhatsApp сессий (multi-instance)
+ */
+class WhatsAppManager {
+  constructor() {
+    /** @type {Map<string, Client>} */
+    this.clients = new Map();
+  }
+
+  /**
+   * Инициализировать новую сессию
+   * @param {string} accountId
+   */
+  async initSession(accountId) {
+    if (this.clients.has(accountId)) {
+      console.log(`[WA] Session ${accountId} already exists`);
+      return;
+    }
+
+    console.log(`[WA] Initializing session ${accountId}`);
+
+    let executablePath;
+    try {
+      // eslint-disable-next-line global-require
+      executablePath = require('puppeteer').executablePath();
+    } catch {
+      executablePath = undefined;
+    }
+
+    const client = new Client({
+      authStrategy: new LocalAuth({ clientId: String(accountId) }),
+      puppeteer: {
+        headless: true,
+        executablePath,
+        args: [
+          '--no-sandbox',
+          '--disable-setuid-sandbox',
+          '--disable-dev-shm-usage',
+          '--disable-gpu',
+        ],
+      },
+    });
+
+    // QR Code — передать в Laravel
+    client.on('qr', async (qr) => {
+      console.log(`[WA:${accountId}] QR generated`);
+      try {
+        const qrDataUrl = await QRCode.toDataURL(qr);
+        await this.notifyLaravel('status', {
+          account_id: accountId,
+          status: 'qr_required',
+          qr_code: qrDataUrl,
+        });
+      } catch (err) {
+        console.error(`[WA:${accountId}] QR error:`, err.message);
+      }
+    });
+
+    // Успешно подключено
+    client.on('ready', async () => {
+      console.log(`[WA:${accountId}] Ready!`);
+      await this.notifyLaravel('status', {
+        account_id: accountId,
+        status: 'connected',
+        qr_code: null,
+      });
+    });
+
+    // Входящее сообщение
+    client.on('message', async (msg) => {
+      // Пропустить системные сообщения
+      if (msg.isStatus || msg.type === 'e2e_notification') return;
+
+      console.log(`[WA:${accountId}] Message from ${msg.from}: ${msg.body.substring(0, 50)}`);
+
+      try {
+        const contact = await msg.getContact();
+
+        // Нормализуем номер — убираем @c.us, @lid и иные суффиксы
+        const rawFrom = msg.from.replace(/@.*$/, '');          // '77001234567'
+        const clientPhone = rawFrom.startsWith('+') ? rawFrom : '+' + rawFrom;
+
+        await this.notifyLaravel('message', {
+          whatsapp_account_id: accountId,
+          client_phone: clientPhone,
+          client_name: contact.pushname || contact.name || null,
+          content: msg.body,
+          whatsapp_msg_id: msg.id._serialized,
+          timestamp: msg.timestamp,
+        });
+      } catch (err) {
+        console.error(`[WA:${accountId}] Message handling error:`, err.message);
+      }
+    });
+
+    // Статус доставки сообщения
+    client.on('message_ack', async (msg, ack) => {
+      // ack: 0=pending, 1=sent, 2=delivered, 3=read
+      const statusMap = { 1: 'sent', 2: 'delivered', 3: 'read' };
+      // TODO: обновить статус в Laravel по whatsapp_msg_id
+    });
+
+    // Отключение
+    client.on('disconnected', async (reason) => {
+      console.log(`[WA:${accountId}] Disconnected: ${reason}`);
+      this.clients.delete(accountId);
+      await this.notifyLaravel('status', {
+        account_id: accountId,
+        status: 'disconnected',
+        qr_code: null,
+      });
+    });
+
+    this.clients.set(accountId, client);
+    client.initialize(); // Non-blocking!
+  }
+
+  /**
+   * Отправить сообщение
+   * @param {string} accountId
+   * @param {string} chatId  формат: 77001234567@c.us
+   * @param {string} message
+   */
+  async sendMessage(accountId, chatId, message) {
+    const client = this.clients.get(accountId);
+    if (!client) {
+      throw new Error(`Session ${accountId} not found`);
+    }
+    return await client.sendMessage(chatId, message);
+  }
+
+  /**
+   * Завершить сессию
+   * @param {string} accountId
+   */
+  async destroySession(accountId) {
+    const client = this.clients.get(accountId);
+    if (client) {
+      await client.destroy();
+      this.clients.delete(accountId);
+    }
+  }
+
+  getActiveSessions() {
+    return Array.from(this.clients.keys());
+  }
+
+  /**
+   * Отправить событие в Laravel
+   * @param {'status'|'message'} type
+   * @param {object} data
+   */
+  async notifyLaravel(type, data) {
+    const endpoints = {
+      status: `${LARAVEL_URL}/whatsapp/webhook/status`,
+      message: `${LARAVEL_URL}/whatsapp/webhook/message`,
+    };
+
+    try {
+      await axios.post(endpoints[type], data, {
+        headers: {
+          'X-WhatsApp-Secret': WA_SECRET,
+          'Content-Type': 'application/json',
+        },
+        timeout: 10000,
+      });
+    } catch (err) {
+      console.error(`[WA] Laravel notification failed (${type}):`, err.message);
+    }
+  }
+}
+
+module.exports = new WhatsAppManager();

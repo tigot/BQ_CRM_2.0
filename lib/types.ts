@@ -119,7 +119,7 @@ export interface WhatsAppAccount {
   id: string
   phone: string
   name: string
-  status: 'connected' | 'disconnected' | 'connecting' | 'qr_required'
+  status: 'connected' | 'disconnected' | 'connecting' | 'qr_required' | string
   qrCode?: string
   assignedAgentIds: string[]
   createdAt: string

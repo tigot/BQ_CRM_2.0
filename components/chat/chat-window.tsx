@@ -20,22 +20,22 @@ import {
   Paperclip,
   MoreVertical,
   Phone,
-  Video,
   Search,
   UserPlus,
   ArrowLeftRight,
   Check,
   CheckCheck,
+  Loader2,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Conversation, Message } from '@/lib/types'
-import { aiAgents, users, whatsappAccounts } from '@/lib/data'
 
 interface ChatWindowProps {
   conversation: Conversation
   messages: Message[]
   onSendMessage: (content: string) => void
   onToggleAI: () => void
+  loadingMessages?: boolean
 }
 
 function MessageBubble({ message }: { message: Message }) {
@@ -99,26 +99,28 @@ export function ChatWindow({
   messages,
   onSendMessage,
   onToggleAI,
+  loadingMessages,
 }: ChatWindowProps) {
   const [inputValue, setInputValue] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  const agent = conversation.currentAgentId
-    ? aiAgents.find((a) => a.id === conversation.currentAgentId)
-    : null
-  const manager = conversation.assignedManagerId
-    ? users.find((u) => u.id === conversation.assignedManagerId)
-    : null
-  const whatsappAccount = whatsappAccounts.find(
-    (wa) => wa.id === conversation.whatsappAccountId
-  )
 
   const initials = conversation.clientName
     ?.split(' ')
     .map((n) => n[0])
     .join('')
-    .toUpperCase() || '?'
+    .toUpperCase()
+    .slice(0, 2) || conversation.clientPhone.slice(-2)
+
+  // Генерируем уникальный цвет аватара из имени
+  const avatarColors = [
+    'bg-violet-500', 'bg-blue-500', 'bg-emerald-500',
+    'bg-orange-500', 'bg-pink-500', 'bg-cyan-500', 'bg-amber-500',
+  ]
+  const colorIndex = (conversation.clientName || conversation.clientPhone)
+    .split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % avatarColors.length
+  const avatarColor = avatarColors[colorIndex]
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -144,43 +146,42 @@ export function ChatWindow({
   return (
     <div className="flex-1 flex flex-col bg-[var(--chat-bg)] chat-pattern">
       {/* Header */}
-      <div className="h-16 px-4 flex items-center justify-between border-b border-border bg-card">
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Avatar className="w-10 h-10">
-              <AvatarFallback className="bg-primary/10 text-primary">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
-            <div
-              className={cn(
-                'absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border-2 border-card',
-                conversation.handledBy === 'ai' ? 'bg-primary' : 'bg-blue-500'
-              )}
-            >
-              {conversation.handledBy === 'ai' ? (
-                <Bot className="w-2.5 h-2.5 text-primary-foreground" />
-              ) : (
-                <User className="w-2.5 h-2.5 text-white" />
-              )}
+        <div className="h-16 px-4 flex items-center justify-between border-b border-border bg-card">
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <Avatar className="w-10 h-10">
+                <AvatarFallback className={cn(avatarColor, 'text-white font-semibold')}>
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div
+                className={cn(
+                  'absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border-2 border-card',
+                  conversation.handledBy === 'ai' ? 'bg-primary' : 'bg-blue-500'
+                )}
+              >
+                {conversation.handledBy === 'ai' ? (
+                  <Bot className="w-2.5 h-2.5 text-primary-foreground" />
+                ) : (
+                  <User className="w-2.5 h-2.5 text-white" />
+                )}
+              </div>
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-semibold leading-tight">
+                  {conversation.clientName || conversation.clientPhone}
+                </h3>
+              </div>
+              {/* Номер телефона */}
+              <p className="text-xs text-muted-foreground font-mono">
+                {conversation.clientName ? conversation.clientPhone : ''}
+                <span className="ml-1 not-italic font-sans opacity-60">
+                  {conversation.handledBy === 'ai' ? '· AI' : '· Менеджер'}
+                </span>
+              </p>
             </div>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-semibold">
-                {conversation.clientName || conversation.clientPhone}
-              </h3>
-              <Badge variant="outline" className="text-xs">
-                {whatsappAccount?.name || 'WhatsApp'}
-              </Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {conversation.handledBy === 'ai'
-                ? `Отвечает: ${agent?.name || 'AI агент'}`
-                : `Отвечает: ${manager?.name || 'Менеджер'}`}
-            </p>
-          </div>
-        </div>
 
         <div className="flex items-center gap-1">
           <Button
@@ -224,16 +225,21 @@ export function ChatWindow({
       {/* Messages */}
       <ScrollArea className="flex-1 p-4" ref={scrollRef}>
         <div className="space-y-3 max-w-3xl mx-auto">
-          {/* Date separator */}
           <div className="flex items-center justify-center">
             <Badge variant="secondary" className="text-xs font-normal">
               Сегодня
             </Badge>
           </div>
 
-          {messages.map((message) => (
-            <MessageBubble key={message.id} message={message} />
-          ))}
+          {loadingMessages && messages.length === 0 ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            messages.map((message) => (
+              <MessageBubble key={message.id} message={message} />
+            ))
+          )}
         </div>
       </ScrollArea>
 
