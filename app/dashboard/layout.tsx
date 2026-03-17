@@ -35,12 +35,11 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-screen w-full overflow-hidden bg-background">
       <Sidebar collapsed={sidebarCollapsed} onCollapse={setSidebarCollapsed} />
-      <main className="flex-1 overflow-auto">
+      <main className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
         {children}
       </main>
-      {/* SIP Call Popup - fixed position */}
       <CallPopup />
     </div>
   )

@@ -102,9 +102,16 @@ export function ChatWindow({
   loadingMessages,
 }: ChatWindowProps) {
   const [inputValue, setInputValue] = useState('')
-  const scrollRef = useRef<HTMLDivElement>(null)
+  const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  useEffect(() => {
+    scrollToBottom()
+  }, [messages])
 
   const initials = conversation.clientName
     ?.split(' ')
@@ -113,7 +120,6 @@ export function ChatWindow({
     .toUpperCase()
     .slice(0, 2) || conversation.clientPhone.slice(-2)
 
-  // Генерируем уникальный цвет аватара из имени
   const avatarColors = [
     'bg-violet-500', 'bg-blue-500', 'bg-emerald-500',
     'bg-orange-500', 'bg-pink-500', 'bg-cyan-500', 'bg-amber-500',
@@ -121,13 +127,6 @@ export function ChatWindow({
   const colorIndex = (conversation.clientName || conversation.clientPhone)
     .split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) % avatarColors.length
   const avatarColor = avatarColors[colorIndex]
-
-  // Scroll to bottom on new messages
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
-    }
-  }, [messages])
 
   const handleSend = () => {
     if (!inputValue.trim()) return
@@ -144,9 +143,9 @@ export function ChatWindow({
   }
 
   return (
-    <div className="flex-1 flex flex-col bg-[var(--chat-bg)] chat-pattern">
+    <div className="flex-1 flex flex-col h-full min-h-0 bg-[var(--chat-bg)] chat-pattern overflow-hidden">
       {/* Header */}
-        <div className="h-16 px-4 flex items-center justify-between border-b border-border bg-card">
+        <div className="flex-none h-16 px-4 flex items-center justify-between border-b border-border bg-card">
           <div className="flex items-center gap-3">
             <div className="relative">
               <Avatar className="w-10 h-10">
@@ -223,28 +222,32 @@ export function ChatWindow({
       </div>
 
       {/* Messages */}
-      <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-        <div className="space-y-3 max-w-3xl mx-auto">
-          <div className="flex items-center justify-center">
-            <Badge variant="secondary" className="text-xs font-normal">
-              Сегодня
-            </Badge>
-          </div>
-
-          {loadingMessages && messages.length === 0 ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      <div className="flex-1 min-h-0 overflow-hidden relative">
+        <ScrollArea className="h-full w-full">
+          <div className="p-4 pb-12 space-y-3 max-w-3xl mx-auto">
+            <div className="flex items-center justify-center">
+              <Badge variant="secondary" className="text-xs font-normal">
+                Сегодня
+              </Badge>
             </div>
-          ) : (
-            messages.map((message) => (
-              <MessageBubble key={message.id} message={message} />
-            ))
-          )}
-        </div>
-      </ScrollArea>
+
+            {loadingMessages && messages.length === 0 ? (
+              <div className="flex justify-center py-8">
+                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : (
+              messages.map((message) => (
+                <MessageBubble key={message.id} message={message} />
+              ))
+            )}
+            {/* Невидимый элемент для прокрутки */}
+            <div ref={messagesEndRef} />
+          </div>
+        </ScrollArea>
+      </div>
 
       {/* Input */}
-      <div className="p-4 bg-card border-t border-border">
+      <div className="flex-none p-4 bg-card border-t border-border">
         <div className="flex items-end gap-2 max-w-3xl mx-auto">
           <Button variant="ghost" size="icon" className="shrink-0">
             <Paperclip className="w-5 h-5" />

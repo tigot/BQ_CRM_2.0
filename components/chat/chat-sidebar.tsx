@@ -65,7 +65,7 @@ export function ChatSidebar({ conversations, selectedId, onSelect, loading }: Ch
   )
 
   return (
-    <div className="w-[350px] flex flex-col border-r border-border bg-card">
+    <div className="w-[350px] flex flex-col min-h-0 border-r border-border bg-card shrink-0">
       {/* Header */}
       <div className="p-4 border-b border-border">
         <div className="flex items-center justify-between mb-4">

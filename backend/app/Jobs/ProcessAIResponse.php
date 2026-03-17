@@ -44,33 +44,14 @@ final class ProcessAIResponse implements ShouldQueue
             ->get()
             ->reverse();
 
-        // Собрать system prompt
-        $systemPrompt = $agent->system_prompt;
-        if ($agent->knowledge_base) {
-            $systemPrompt .= "\n\n===База знаний===\n" . json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-        }
-
-        // Построить messages для OpenAI
-        $openAIMessages = [
-            ['role' => 'system', 'content' => $systemPrompt],
-        ];
-
-        foreach ($contextMessages as $msg) {
-            $openAIMessages[] = [
-                'role' => $msg->from_me ? 'assistant' : 'user',
-                'content' => $msg->content,
-            ];
-        }
+        $aiText = '';
 
         try {
-            $response = OpenAI::chat()->create([
-                'model' => $agent->model,
-                'messages' => $openAIMessages,
-                'max_tokens' => 800,
-                'temperature' => 0.7,
-            ]);
-
-            $aiText = trim($response->choices[0]->message->content ?? '');
+            if (str_contains(strtolower($agent->model), 'gemini')) {
+                $aiText = $this->getGeminiResponse($agent, $contextMessages);
+            } else {
+                $aiText = $this->getOpenAIResponse($agent, $contextMessages);
+            }
 
             if (empty($aiText)) {
                 logger()->warning('AI Job: пустой ответ', ['conversation' => $conversation->id]);
@@ -102,12 +83,79 @@ final class ProcessAIResponse implements ShouldQueue
             broadcast(new MessageReceived($aiMessage->load('agent')));
 
         } catch (\Exception $e) {
-            logger()->error('AI Job: ошибка OpenAI', [
+            logger()->error('AI Job: ошибка генерации ответа', [
+                'provider' => str_contains($agent->model, 'gemini') ? 'Gemini' : 'OpenAI',
                 'error' => $e->getMessage(),
                 'conversation' => $conversation->id,
             ]);
             $this->fail($e);
         }
+    }
+
+    private function getOpenAIResponse($agent, $contextMessages): string
+    {
+        $openAIMessages = [
+            ['role' => 'system', 'content' => $this->prepareSystemPrompt($agent)],
+        ];
+
+        foreach ($contextMessages as $msg) {
+            $openAIMessages[] = [
+                'role' => $msg->from_me ? 'assistant' : 'user',
+                'content' => $msg->content,
+            ];
+        }
+
+        $response = \OpenAI\Laravel\Facades\OpenAI::chat()->create([
+            'model' => $agent->model,
+            'messages' => $openAIMessages,
+            'max_tokens' => 1000,
+            'temperature' => 0.7,
+        ]);
+
+        return trim($response->choices[0]->message->content ?? '');
+    }
+
+    private function getGeminiResponse($agent, $contextMessages): string
+    {
+        $apiKey = config('services.google_gemini.api_key');
+        $model = $agent->model;
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}";
+
+        $contents = [];
+        foreach ($contextMessages as $msg) {
+            $contents[] = [
+                'role' => $msg->from_me ? 'model' : 'user',
+                'parts' => [['text' => $msg->content]]
+            ];
+        }
+
+        $payload = [
+            'contents' => $contents,
+            'system_instruction' => [
+                'parts' => [['text' => $this->prepareSystemPrompt($agent)]]
+            ],
+            'generationConfig' => [
+                'temperature' => 0.7,
+                'maxOutputTokens' => 1000,
+            ]
+        ];
+
+        $response = \Illuminate\Support\Facades\Http::withoutVerifying()->post($url, $payload);
+
+        if (!$response->successful()) {
+            throw new \Exception("Gemini API error: " . $response->body());
+        }
+
+        return trim($response->json('candidates.0.content.parts.0.text') ?? '');
+    }
+
+    private function prepareSystemPrompt($agent): string
+    {
+        $prompt = $agent->system_prompt;
+        if ($agent->knowledge_base) {
+            $prompt .= "\n\n===База знаний===\n" . json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        }
+        return $prompt;
     }
 
     public function failed(\Throwable $e): void

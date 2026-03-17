@@ -114,14 +114,19 @@ final class ConversationController extends Controller
         ]);
 
         $agentId = $data['agent_id'] ?? null;
-        
         if ($agentId) {
             $agent = \App\Models\AIAgent::findOrFail($agentId);
         } else {
             // Найти первого активного агента для данного WhatsApp аккаунта
             $account = $conversation->whatsappAccount;
             $agentIds = $account->assigned_agent_ids ?? [];
+            
             $agent = \App\Models\AIAgent::whereIn('id', $agentIds)->where('is_active', true)->first();
+            
+            // Если для аккаунта не привязаны агенты — берем любого первого активного
+            if (!$agent) {
+                $agent = \App\Models\AIAgent::where('is_active', true)->first();
+            }
         }
 
         if (!$agent) {

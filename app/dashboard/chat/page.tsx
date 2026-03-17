@@ -140,38 +140,40 @@ export default function ChatPage() {
         // Взять себе
         if (currentUser) {
           await convApi.assignManager(selectedConversation.id, currentUser.id)
-          setSelectedConversation((prev) =>
-            prev ? { ...prev, handledBy: 'manager', assignedManagerId: currentUser.id, currentAgentId: undefined } : prev
-          )
+          const updated: Conversation = { 
+            ...selectedConversation, 
+            handledBy: 'manager', 
+            assignedManagerId: currentUser.id, 
+            currentAgentId: undefined 
+          }
+          setSelectedConversation(updated)
           setConversationsList((prev) =>
-            prev.map((c) =>
-              c.id === selectedConversation.id
-                ? { ...c, handledBy: 'manager', assignedManagerId: currentUser.id, currentAgentId: undefined }
-                : c
-            )
+            prev.map((c) => (c.id === selectedConversation.id ? updated : c))
           )
         }
       } else {
         // Передать AI
         await convApi.handOffToAI(selectedConversation.id)
-        setSelectedConversation((prev) =>
-          prev ? { ...prev, handledBy: 'ai', assignedManagerId: undefined } : prev
-        )
+        const updated: Conversation = { 
+          ...selectedConversation, 
+          handledBy: 'ai', 
+          assignedManagerId: undefined,
+          // В реальном приложении здесь должен быть ID агента, 
+          // но handOffToAI на бэкенде сам найдет подходящего если не передано.
+          // Для UI просто ставим статус 'ai'
+        }
+        setSelectedConversation(updated)
         setConversationsList((prev) =>
-          prev.map((c) =>
-            c.id === selectedConversation.id
-              ? { ...c, handledBy: 'ai', assignedManagerId: undefined }
-              : c
-          )
+          prev.map((c) => (c.id === selectedConversation.id ? updated : c))
         )
       }
-    } catch {
-      // тихо
+    } catch (err) {
+      console.error('Toggle AI failed:', err)
     }
   }, [selectedConversation, currentUser])
 
   return (
-    <div className="flex h-full">
+    <div className="flex flex-1 w-full h-full min-h-0 overflow-hidden bg-background">
       <ChatSidebar
         conversations={conversationsList}
         selectedId={selectedConversation?.id}

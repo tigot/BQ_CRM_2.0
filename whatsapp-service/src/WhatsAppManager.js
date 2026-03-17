@@ -82,10 +82,36 @@ class WhatsAppManager {
 
       try {
         const contact = await msg.getContact();
+        
+        // Определяем реального отправителя (автор сообщения)
+        const senderId = msg.author || msg.from; // msg.author есть только в группах
+        
+        let rawNumber = contact.number || senderId.split('@')[0];
 
-        // Нормализуем номер — убираем @c.us, @lid и иные суффиксы
-        const rawFrom = msg.from.replace(/@.*$/, '');          // '77001234567'
-        const clientPhone = rawFrom.startsWith('+') ? rawFrom : '+' + rawFrom;
+        // 🟢 СПЕЦИАЛЬНАЯ ЛОГИКА ДЛЯ LID
+        if (senderId.endsWith('@lid')) {
+            console.log(`[WA:${accountId}] Detected LID sender. Attempting to find MSISDN...`);
+            
+            // Если это группа, попробуем найти в участниках
+            if (msg.from.endsWith('@g.us')) {
+                try {
+                    const chat = await msg.getChat();
+                    if (chat.isGroup) {
+                        const participant = chat.participants.find(p => p.id._serialized === senderId);
+                        // В некоторых версиях у участника может быть телефон или мы можем попробовать getContact для них
+                        console.log(`[WA:${accountId}] LID in group found? ${!!participant}`);
+                    }
+                } catch (e) {
+                    console.log(`[WA:${accountId}] Group participants error: ${e.message}`);
+                }
+            }
+        }
+
+        // Логирование для отладки — ПОЛНЫЙ ОБЪЕКТ ТЕПЕРЬ
+        console.log(`[WA:${accountId}] Debug: senderId=${senderId}, from=${msg.from}, number=${contact.number}`);
+        // console.log(`[WA:${accountId}] Contact full detail:`, JSON.stringify(contact, null, 2));
+
+        const clientPhone = rawNumber.startsWith('+') ? rawNumber : '+' + rawNumber;
 
         await this.notifyLaravel('message', {
           whatsapp_account_id: accountId,
