@@ -296,4 +296,29 @@ export const calls = {
 
   get: (id: string) =>
     apiFetch<{ data: import('./types').Call }>(`/calls/${id}`),
+
+  create: (data: any) =>
+    apiFetch<{ data: import('./types').Call }>('/calls', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: any) =>
+    apiFetch<{ data: import('./types').Call }>(`/calls/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+}
+
+// ── SIP Configuration ──────────────────────────────────────────────────────
+
+export const sip = {
+  get: () =>
+    apiFetch<{ data: import('./types').SipConfig | null }>('/sip/config'),
+
+  update: (data: Partial<import('./types').SipConfig>) =>
+    apiFetch<{ data: import('./types').SipConfig }>('/sip/config', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
 }

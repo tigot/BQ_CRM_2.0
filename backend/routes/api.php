@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\WhatsAppAccountController;
 use App\Http\Controllers\Api\AIAgentController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\SipConfigController;
 
 /*
 |--------------------------------------------------------------------------
@@ -80,5 +81,9 @@ Route::prefix('v1')->group(function () {
 
         // Calls
         Route::apiResource('calls', CallController::class)->only(['index', 'store', 'show', 'update']);
+
+        // SIP Configuration
+        Route::get('sip/config', [SipConfigController::class, 'show']);
+        Route::put('sip/config', [SipConfigController::class, 'update']);
     });
 });

@@ -7,40 +7,14 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Phone, PhoneOff, X, User, Clock, MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/utils'
-
-interface IncomingCall {
-  id: string
-  phone: string
-  clientName?: string
-  clientId?: string
-  lastContact?: string
-  status?: string
-  lastTopic?: string
-}
-
-// Simulated incoming call for demo
-const demoCall: IncomingCall = {
-  id: 'call_demo',
-  phone: '+7 (777) 123-45-67',
-  clientName: 'Асан Турсынов',
-  clientId: 'client_1',
-  lastContact: '5 дней назад',
-  status: 'Лид',
-  lastTopic: 'Интересовался банкетом на 50 персон',
-}
+import { useSip } from '@/components/sip/sip-provider'
 
 export function CallPopup() {
-  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null)
+  const { activeCall, answerCall, rejectCall, endCall, callState } = useSip()
   const [callDuration, setCallDuration] = useState(0)
-  const [isCallActive, setIsCallActive] = useState(false)
 
-  // Demo: simulate incoming call after 30 seconds (можно убрать в продакшене)
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      // setIncomingCall(demoCall) // Раскомментировать для демо входящего звонка
-    }, 30000)
-    return () => clearTimeout(timer)
-  }, [])
+  const isCallActive = callState === 'active'
+  const isIncoming = callState === 'ringing' && activeCall?.direction === 'incoming'
 
   // Call duration timer
   useEffect(() => {
@@ -49,6 +23,8 @@ export function CallPopup() {
       interval = setInterval(() => {
         setCallDuration((d) => d + 1)
       }, 1000)
+    } else {
+      setCallDuration(0)
     }
     return () => clearInterval(interval)
   }, [isCallActive])
@@ -59,46 +35,19 @@ export function CallPopup() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
   }
 
-  const handleAnswer = () => {
-    setIsCallActive(true)
-    setCallDuration(0)
+  if (!activeCall) {
+    return null
   }
 
-  const handleReject = () => {
-    setIncomingCall(null)
-    setIsCallActive(false)
-    setCallDuration(0)
-  }
+  const phone = activeCall.remote_identity.uri.user
+  const clientName = activeCall.remote_identity.display_name
 
-  const handleEndCall = () => {
-    setIncomingCall(null)
-    setIsCallActive(false)
-    setCallDuration(0)
-  }
-
-  // Trigger demo call manually (for testing)
-  const triggerDemoCall = () => {
-    setIncomingCall(demoCall)
-  }
-
-  if (!incomingCall) {
-    // Hidden trigger for demo - можно убрать в продакшене
-    return (
-      <button
-        onClick={triggerDemoCall}
-        className="fixed bottom-4 right-4 opacity-0 hover:opacity-100 transition-opacity text-xs text-muted-foreground"
-        title="Симулировать входящий звонок"
-      >
-        Demo Call
-      </button>
-    )
-  }
-
-  const initials = incomingCall.clientName
-    ?.split(' ')
-    .map((n) => n[0])
+  const initials = (clientName || phone)
+    .split(' ')
+    .map((n: string) => n[0])
     .join('')
-    .toUpperCase() || '?'
+    .toUpperCase()
+    .slice(0, 2)
 
   return (
     <div className="fixed bottom-6 right-6 z-50">
@@ -127,7 +76,7 @@ export function CallPopup() {
               variant="ghost"
               size="icon"
               className="w-6 h-6"
-              onClick={handleReject}
+              onClick={rejectCall}
             >
               <X className="w-4 h-4" />
             </Button>
@@ -142,38 +91,12 @@ export function CallPopup() {
             </Avatar>
             <div className="flex-1 min-w-0">
               <p className="font-semibold text-lg truncate">
-                {incomingCall.clientName || 'Неизвестный'}
+                {clientName || 'Неизвестный'}
               </p>
               <p className="text-sm text-muted-foreground font-mono">
-                {incomingCall.phone}
+                {phone}
               </p>
             </div>
-          </div>
-
-          {/* Client details */}
-          <div className="space-y-2 mb-4 p-3 bg-muted/50 rounded-lg">
-            <div className="flex items-center gap-2 text-sm">
-              <User className="w-4 h-4 text-muted-foreground" />
-              <span className="text-muted-foreground">Статус:</span>
-              <Badge variant="outline" className="text-xs">
-                {incomingCall.status}
-              </Badge>
-            </div>
-            {incomingCall.lastContact && (
-              <div className="flex items-center gap-2 text-sm">
-                <Clock className="w-4 h-4 text-muted-foreground" />
-                <span className="text-muted-foreground">Последний контакт:</span>
-                <span>{incomingCall.lastContact}</span>
-              </div>
-            )}
-            {incomingCall.lastTopic && (
-              <div className="flex items-start gap-2 text-sm">
-                <MessageSquare className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
-                <span className="text-muted-foreground line-clamp-2">
-                  {incomingCall.lastTopic}
-                </span>
-              </div>
-            )}
           </div>
 
           {/* Action buttons */}
@@ -183,14 +106,14 @@ export function CallPopup() {
                 <Button
                   variant="destructive"
                   className="flex-1"
-                  onClick={handleReject}
+                  onClick={rejectCall}
                 >
                   <PhoneOff className="w-4 h-4 mr-2" />
                   Отклонить
                 </Button>
                 <Button
                   className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                  onClick={handleAnswer}
+                  onClick={answerCall}
                 >
                   <Phone className="w-4 h-4 mr-2" />
                   Принять
@@ -200,7 +123,7 @@ export function CallPopup() {
               <Button
                 variant="destructive"
                 className="w-full"
-                onClick={handleEndCall}
+                onClick={endCall}
               >
                 <PhoneOff className="w-4 h-4 mr-2" />
                 Завершить ({formatDuration(callDuration)})

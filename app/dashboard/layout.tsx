@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { Sidebar } from '@/components/dashboard/sidebar'
 import { CallPopup } from '@/components/calls/call-popup'
+import { SipProvider } from '@/components/sip/sip-provider'
 import { Spinner } from '@/components/ui/spinner'
 
 export default function DashboardLayout({
@@ -37,10 +38,12 @@ export default function DashboardLayout({
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background">
       <Sidebar collapsed={sidebarCollapsed} onCollapse={setSidebarCollapsed} />
-      <main className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
-        {children}
-      </main>
-      <CallPopup />
+      <SipProvider>
+        <main className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+          {children}
+        </main>
+        <CallPopup />
+      </SipProvider>
     </div>
   )
 }

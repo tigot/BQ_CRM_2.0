@@ -162,6 +162,17 @@ export interface Call {
   endedAt?: string
 }
 
+export interface SipConfig {
+  id: string
+  userId: string
+  server: string
+  username: string
+  password?: string
+  port: number
+  transport: 'ws' | 'wss'
+  isActive: boolean
+}
+
 export interface SIPConfig {
   server: string
   username: string

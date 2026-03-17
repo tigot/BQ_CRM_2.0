@@ -41,6 +41,23 @@ final class CallController extends Controller
         ]);
 
         $data['manager_id'] = $request->user()->id;
+        $data['started_at'] = now();
+
+        // Если не указан клиент/лид, пробуем найти по номеру
+        if (empty($data['client_id']) && empty($data['lead_id'])) {
+            $phoneArr = preg_replace('/\D/', '', $data['phone']);
+            $client = Client::get()->first(fn($c) => preg_replace('/\D/', '', $c->phone) === $phoneArr);
+            if ($client) {
+                $data['client_id'] = $client->id;
+                $data['client_name'] = $client->name;
+            } else {
+                $lead = Lead::get()->first(fn($l) => preg_replace('/\D/', '', $l->phone) === $phoneArr);
+                if ($lead) {
+                    $data['lead_id'] = $lead->id;
+                    $data['client_name'] = $lead->name;
+                }
+            }
+        }
 
         $call = Call::create($data);
         $call->load(['client', 'lead', 'manager']);
@@ -99,6 +116,7 @@ final class CallController extends Controller
             'status' => 'ringing',
             'manager_id' => $data['manager_id'],
             'sip_call_id' => $data['sip_call_id'] ?? null,
+            'started_at' => now(),
         ]);
 
         $call->load(['client', 'lead', 'manager']);

@@ -39,6 +39,7 @@ import {
 } from 'lucide-react'
 import type { Lead } from '@/lib/types'
 import { users } from '@/lib/data'
+import { useSip } from '@/components/sip/sip-provider'
 
 interface LeadsTableProps {
   leads: Lead[]
@@ -75,6 +76,7 @@ const sourceLabels: Record<string, string> = {
 }
 
 export function LeadsTable({ leads, onEdit, onDelete }: LeadsTableProps) {
+  const { makeCall } = useSip()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [sourceFilter, setSourceFilter] = useState<string>('all')
@@ -246,7 +248,7 @@ export function LeadsTable({ leads, onEdit, onDelete }: LeadsTableProps) {
                               Написать в WhatsApp
                             </Link>
                           </DropdownMenuItem>
-                          <DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => makeCall(lead.phone)}>
                             <Phone className="w-4 h-4 mr-2" />
                             Позвонить
                           </DropdownMenuItem>

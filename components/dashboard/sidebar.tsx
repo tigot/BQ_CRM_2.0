@@ -36,7 +36,7 @@ const navigation = [
   { name: 'AI агенты', href: '/dashboard/agents', icon: Bot },
   { name: 'WhatsApp', href: '/dashboard/whatsapp', icon: Smartphone },
   { name: 'Звонки', href: '/dashboard/calls', icon: Phone },
-  { name: 'Настройки', href: '/dashboard/settings', icon: Settings },
+  { name: 'Телефония', href: '/dashboard/settings/sip', icon: Settings },
 ]
 
 export function Sidebar({ collapsed, onCollapse }: SidebarProps) {

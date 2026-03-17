@@ -1,0 +1,331 @@
+'use client'
+
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { UA, WebSocketInterface } from 'jssip'
+import type { RTCSession } from 'jssip/lib/RTCSession'
+import { sip as sipApi, calls as callsApi } from '@/lib/api'
+import { useAuth } from '@/lib/auth-context'
+import { toast } from 'sonner'
+
+interface SipContextType {
+  status: 'Disconnected' | 'Connecting' | 'Connected' | 'Registered' | 'Error'
+  callState: 'idle' | 'ringing' | 'active'
+  ua: UA | null
+  activeCall: RTCSession | null
+  answerCall: () => void
+  rejectCall: () => void
+  endCall: () => void
+  makeCall: (phone: string) => void
+  error: string | null
+}
+
+const SipContext = createContext<SipContextType | undefined>(undefined)
+
+export function SipProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth()
+  const [status, setStatus] = useState<SipContextType['status']>('Disconnected')
+   const [activeCall, setActiveCall] = useState<RTCSession | null>(null)
+  const [callState, setCallState] = useState<'idle' | 'ringing' | 'active'>('idle')
+  const [error, setError] = useState<string | null>(null)
+  
+  const uaRef = useRef<UA | null>(null)
+  const localStreamRef = useRef<MediaStream | null>(null)
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null)
+  const currentCallId = useRef<string | null>(null)
+
+  // Инициализация аудио контекста и стрима
+  const initMedia = async () => {
+    try {
+      // Проверяем, есть ли уже активный стрим
+      if (localStreamRef.current && localStreamRef.current.active) {
+        console.log('SIP: Используем существующий микрофон')
+        return localStreamRef.current
+      }
+
+      console.log('SIP: Запрашиваем доступ к микрофону...')
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        }, 
+        video: false 
+      })
+      
+      localStreamRef.current = stream
+      console.log('SIP: Микрофон получен:', stream.id)
+      return stream
+    } catch (err: any) {
+      console.error('SIP: Ошибка доступа к микрофону:', err)
+      toast.error('Необходим доступ к микрофону для звонков')
+      return null
+    }
+  }
+
+  // Настройка удаленного аудио
+  const setupRemoteAudio = (session: RTCSession) => {
+    session.connection.addEventListener('track', (e) => {
+      console.log('SIP: Получен удаленный аудио-трек', e.streams[0])
+      if (remoteAudioRef.current && e.streams[0]) {
+        remoteAudioRef.current.srcObject = e.streams[0]
+        remoteAudioRef.current.play().catch(err => {
+          console.error('SIP: Ошибка воспроизведения звука:', err)
+        })
+      }
+    })
+  }
+
+  // Автоматическое подключение при загрузке
+  useEffect(() => {
+    if (user) {
+      connect()
+    } else {
+      disconnect()
+    }
+
+    return () => {
+      disconnect()
+    }
+  }, [user])
+
+  const connect = async () => {
+    try {
+      setStatus('Connecting')
+      const configRes = await sipApi.get()
+      const config = configRes.data
+
+      if (!config || !config.isActive) {
+        setStatus('Disconnected')
+        return
+      }
+
+      // Получаем конфиг (пароль должен приходить в декриптованном виде на бэкенде)
+      // На самом деле нам нужен пароль, который мы только что сохранили или который есть в БД.
+      // Но для JsSIP нам нужен WSS сервер, URI и пароль.
+      
+      // Очистка данных для корректного URI
+      let cleanUsername = config.username.includes('@') ? config.username.split('@')[0] : config.username
+      let cleanServer = config.server.replace(/^(ws|wss):\/\//, '').split('/')[0].split(':')[0]
+      
+      const sipUri = `sip:${cleanUsername}@${cleanServer}`
+      const wsUrl = `${config.transport}://${config.server.replace(/^(ws|wss):\/\//, '')}${config.server.includes(':') ? '' : ':' + config.port}/ws`
+
+      const socket = new WebSocketInterface(wsUrl)
+      
+      const ua = new UA({
+        uri: sipUri,
+        password: config.password,
+        sockets: [socket],
+        register: true,
+      })
+
+      ua.on('connected', () => setStatus('Connected'))
+      ua.on('disconnected', () => setStatus('Disconnected'))
+      ua.on('registered', () => setStatus('Registered'))
+      ua.on('registrationFailed', (e: any) => {
+        setStatus('Error')
+        setError(e.cause || 'Unknown error')
+        console.error('SIP Registration Failed:', e)
+      })
+
+      ua.on('newRTCSession', async (e: any) => {
+        const session = e.session
+        setActiveCall(session)
+        setCallState('ringing')
+
+        // Настройка аудио через peerconnection (самый надежный метод)
+        session.on('peerconnection', (data: any) => {
+          data.peerconnection.addEventListener('track', (ev: any) => {
+            console.log('SIP: [WebRTC] Получен аудио-трек:', ev.streams[0])
+            if (remoteAudioRef.current && ev.streams[0]) {
+              remoteAudioRef.current.srcObject = ev.streams[0]
+              // Принудительное воспроизведение
+              const playPromise = remoteAudioRef.current.play()
+              if (playPromise !== undefined) {
+                playPromise.catch(error => {
+                  console.error('SIP: Ошибка автовоспроизведения:', error)
+                })
+              }
+            }
+          })
+        })
+
+        if (session.direction === 'incoming') {
+          // Логируем входящий звонок на бэкенд
+          const callRes = await callsApi.create({
+            phone: session.remote_identity.uri.user,
+            direction: 'inbound',
+            status: 'ringing',
+            sip_call_id: session.id,
+          })
+          
+          if (callRes?.data?.id) {
+            currentCallId.current = callRes.data.id
+          }
+          
+          toast('Входящий звонок: ' + session.remote_identity.uri.user)
+        }
+
+        session.on('accepted', () => {
+          setCallState('active')
+          if (currentCallId.current) {
+            callsApi.update(currentCallId.current, { status: 'active' })
+          }
+        })
+
+        session.on('confirmed', () => {
+          setCallState('active')
+        })
+
+        session.on('ended', () => {
+          setActiveCall(null)
+          setCallState('idle')
+          if (currentCallId.current) {
+            callsApi.update(currentCallId.current, { status: 'ended', ended_at: new Date().toISOString() })
+            currentCallId.current = null
+          }
+        })
+
+        session.on('failed', (ev: any) => {
+          setActiveCall(null)
+          setCallState('idle')
+          console.log('Call failed:', ev.cause)
+          if (currentCallId.current) {
+            callsApi.update(currentCallId.current, { status: ev.cause === 'Rejected' ? 'rejected' : 'missed' })
+            currentCallId.current = null
+          }
+        })
+      })
+
+      ua.start()
+      uaRef.current = ua
+    } catch (err: any) {
+      console.error('SIP Connection Error:', err)
+      setStatus('Error')
+      setError(err.message)
+    }
+  }
+
+  const disconnect = () => {
+    if (uaRef.current) {
+      uaRef.current.stop()
+      uaRef.current = null
+    }
+    setStatus('Disconnected')
+  }
+
+  const answerCall = async () => {
+    if (activeCall && activeCall.direction === 'incoming' && !activeCall.isEstablished()) {
+      const stream = await initMedia()
+      if (stream && stream.getAudioTracks().length > 0) {
+        console.log('SIP: Ответ на звонок. Треков:', stream.getAudioTracks().length)
+        
+        const options = {
+          mediaStream: stream,
+          mediaConstraints: { audio: true, video: false },
+          pcConfig: {
+            iceServers: [
+              { urls: ['stun:stun.l.google.com:19302'] },
+              { urls: ['stun:stun1.l.google.com:19302'] }
+            ]
+          }
+        }
+        
+        try {
+          activeCall.answer(options)
+        } catch (e) {
+          console.error('SIP: Ошибка при ответе:', e)
+        }
+      } else {
+        console.error('SIP: Нет активных аудио-треков в стриме')
+        toast.error('Микрофон не захвачен')
+      }
+    }
+  }
+
+  const rejectCall = () => {
+    if (activeCall && !activeCall.isEnded()) {
+      try {
+        if (activeCall.status === 2 || activeCall.status === 4) { // RINGING or WAITING_FOR_ACK
+          activeCall.terminate({ status_code: 486, reason_phrase: 'Busy Here' })
+        } else {
+          activeCall.terminate()
+        }
+      } catch (e) {
+        console.warn('SIP: Ошибка при отклонении звонка:', e)
+      }
+    }
+  }
+
+  const endCall = () => {
+    if (activeCall && !activeCall.isEnded()) {
+      try {
+        activeCall.terminate()
+      } catch (e) {
+        console.warn('SIP: Ошибка при завершении звонка:', e)
+      }
+    }
+  }
+
+  const makeCall = async (phone: string) => {
+    if (uaRef.current) {
+      const stream = await initMedia()
+      if (stream && stream.getAudioTracks().length > 0) {
+        console.log('SIP: Исходящий звонок. Треков:', stream.getAudioTracks().length)
+        
+        const options = {
+          mediaStream: stream,
+          mediaConstraints: { audio: true, video: false },
+          pcConfig: {
+            iceServers: [
+              { urls: ['stun:stun.l.google.com:19302'] },
+              { urls: ['stun:stun1.l.google.com:19302'] }
+            ]
+          }
+        }
+
+        const configuration = (uaRef.current as any).configuration
+        const session = uaRef.current.call(`sip:${phone}@${configuration.uri.host}`, options)
+        setActiveCall(session)
+        
+        // Логируем исходящий звонок
+        const callRes = await callsApi.create({
+          phone: phone,
+          direction: 'outbound',
+          status: 'ringing',
+          sip_call_id: session.id,
+        })
+        if (callRes?.data?.id) {
+          currentCallId.current = callRes.data.id
+        }
+      } else {
+        toast.error('Микрофон не доступен')
+      }
+    }
+  }
+
+  return (
+    <SipContext.Provider value={{
+      status, 
+      callState,
+      ua: uaRef.current, 
+      activeCall, 
+      answerCall, 
+      rejectCall, 
+      endCall, 
+      makeCall,
+      error
+    }}>
+      {children}
+      <audio ref={remoteAudioRef} hidden autoPlay />
+    </SipContext.Provider>
+  )
+}
+
+export const useSip = () => {
+  const context = useContext(SipContext)
+  if (context === undefined) {
+    throw new Error('useSip must be used within a SipProvider')
+  }
+  return context
+}

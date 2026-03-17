@@ -27,10 +27,12 @@ import {
   Mail,
   DollarSign,
 } from 'lucide-react'
+import { useSip } from '@/components/sip/sip-provider'
 import { clients as initialClients, users } from '@/lib/data'
 import type { Client } from '@/lib/types'
 
 export default function ClientsPage() {
+  const { makeCall, status: sipStatus } = useSip()
   const [clients] = useState<Client[]>(initialClients)
   const [search, setSearch] = useState('')
 
@@ -129,7 +131,7 @@ export default function ClientsPage() {
                             Написать в WhatsApp
                           </Link>
                         </DropdownMenuItem>
-                        <DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => makeCall(client.phone)}>
                           <Phone className="w-4 h-4 mr-2" />
                           Позвонить
                         </DropdownMenuItem>
