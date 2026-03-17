@@ -1,0 +1,198 @@
+// User & Auth Types
+export type UserRole = 'admin' | 'manager' | 'supervisor'
+
+export interface User {
+  id: string
+  email: string
+  password: string
+  name: string
+  role: UserRole
+  avatar?: string
+  phone?: string
+  createdAt: string
+}
+
+export interface Session {
+  user: Omit<User, 'password'>
+  expires: string
+}
+
+// Lead Types
+export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'proposal' | 'negotiation' | 'won' | 'lost'
+export type LeadSource = 'whatsapp' | 'phone' | 'website' | 'referral' | 'other'
+
+export interface Lead {
+  id: string
+  name: string
+  phone: string
+  email?: string
+  company?: string
+  source: LeadSource
+  status: LeadStatus
+  assignedTo?: string
+  value?: number
+  notes: Note[]
+  tags: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Note {
+  id: string
+  content: string
+  authorId: string
+  authorName: string
+  createdAt: string
+}
+
+// Client Types
+export interface Client {
+  id: string
+  name: string
+  phone: string
+  email?: string
+  company?: string
+  address?: string
+  leadId?: string
+  assignedTo?: string
+  totalDeals: number
+  totalValue: number
+  notes: Note[]
+  tags: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+// Deal / Pipeline Types
+export type DealStage = 'first_contact' | 'qualification' | 'proposal' | 'negotiation' | 'closed_won' | 'closed_lost'
+
+export interface Deal {
+  id: string
+  title: string
+  value: number
+  stage: DealStage
+  clientId?: string
+  leadId?: string
+  assignedTo: string
+  expectedCloseDate?: string
+  notes: Note[]
+  createdAt: string
+  updatedAt: string
+}
+
+// WhatsApp & Chat Types
+export type MessageSender = 'client' | 'manager' | 'ai'
+
+export interface Message {
+  id: string
+  conversationId: string
+  content: string
+  fromMe: boolean
+  sender: MessageSender
+  senderName?: string
+  agentId?: string
+  agentName?: string
+  timestamp: string
+  status: 'sent' | 'delivered' | 'read'
+  mediaUrl?: string
+  mediaType?: 'image' | 'video' | 'audio' | 'document'
+}
+
+export interface Conversation {
+  id: string
+  whatsappAccountId: string
+  clientPhone: string
+  clientName?: string
+  clientId?: string
+  leadId?: string
+  handledBy: 'ai' | 'manager'
+  currentAgentId?: string
+  assignedManagerId?: string
+  lastMessage?: string
+  lastMessageAt: string
+  unreadCount: number
+  status: 'active' | 'waiting' | 'resolved'
+  createdAt: string
+}
+
+export interface WhatsAppAccount {
+  id: string
+  phone: string
+  name: string
+  status: 'connected' | 'disconnected' | 'connecting' | 'qr_required'
+  qrCode?: string
+  assignedAgentIds: string[]
+  createdAt: string
+}
+
+// AI Agent Types
+export interface AIAgent {
+  id: string
+  name: string
+  description: string
+  role: string
+  systemPrompt: string
+  knowledgeBase: Record<string, unknown>
+  triggers: string[]
+  isActive: boolean
+  assignedWhatsAppIds: string[]
+  responseDelay?: number
+  createdAt: string
+  updatedAt: string
+}
+
+// SIP / Call Types
+export type CallStatus = 'ringing' | 'active' | 'ended' | 'missed' | 'rejected'
+export type CallDirection = 'inbound' | 'outbound'
+
+export interface Call {
+  id: string
+  phone: string
+  clientId?: string
+  clientName?: string
+  direction: CallDirection
+  status: CallStatus
+  duration?: number
+  recordingUrl?: string
+  notes?: string
+  managerId: string
+  startedAt: string
+  endedAt?: string
+}
+
+export interface SIPConfig {
+  server: string
+  username: string
+  password: string
+  port: number
+  transport: 'ws' | 'wss'
+}
+
+// Activity Types
+export type ActivityType = 'lead_created' | 'deal_moved' | 'message_sent' | 'call_made' | 'note_added' | 'client_created'
+
+export interface Activity {
+  id: string
+  type: ActivityType
+  description: string
+  entityId: string
+  entityType: 'lead' | 'client' | 'deal' | 'conversation' | 'call'
+  userId: string
+  userName: string
+  createdAt: string
+}
+
+// Dashboard Stats
+export interface DashboardStats {
+  totalLeads: number
+  newLeadsToday: number
+  totalClients: number
+  activeDeals: number
+  totalDealValue: number
+  wonDealsThisMonth: number
+  wonValueThisMonth: number
+  conversionRate: number
+  activeConversations: number
+  aiHandledChats: number
+  callsToday: number
+}
