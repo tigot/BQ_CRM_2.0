@@ -6,7 +6,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ArrowRight } from 'lucide-react'
 import type { Deal } from '@/lib/types'
-import { users } from '@/lib/data'
 
 interface RecentDealsProps {
   deals: Deal[]
@@ -53,7 +52,6 @@ export function RecentDeals({ deals }: RecentDealsProps) {
       <CardContent>
         <div className="space-y-3">
           {deals.map((deal) => {
-            const assignee = users.find(u => u.id === deal.assignedTo)
             return (
               <div
                 key={deal.id}
@@ -63,7 +61,7 @@ export function RecentDeals({ deals }: RecentDealsProps) {
                   <p className="font-medium truncate">{deal.title}</p>
                   <div className="flex items-center gap-2 mt-1">
                     <span className="text-sm text-muted-foreground">
-                      {assignee?.name || 'Не назначено'}
+                      {deal.assignedUser?.name || 'Не назначено'}
                     </span>
                     {deal.expectedCloseDate && (
                       <>

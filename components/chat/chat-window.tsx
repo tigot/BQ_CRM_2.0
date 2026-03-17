@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
@@ -26,9 +26,11 @@ import {
   Check,
   CheckCheck,
   Loader2,
+  X
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Conversation, Message } from '@/lib/types'
+import { ClientProfileCard } from '@/components/dashboard/client_profile_card'
 
 interface ChatWindowProps {
   conversation: Conversation
@@ -55,13 +57,12 @@ function MessageBubble({ message }: { message: Message }) {
             : 'bg-[var(--chat-bubble-in)] text-foreground rounded-bl-none'
         )}
       >
-        {/* Sender info for outgoing AI/Manager messages */}
         {isOutgoing && (message.sender === 'ai' || message.sender === 'manager') && (
           <div className="flex items-center gap-1 mb-1">
             {message.sender === 'ai' ? (
               <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4 bg-primary/20 text-primary">
                 <Bot className="w-2.5 h-2.5 mr-0.5" />
-                {message.agentName || 'AI'}
+                {message.agentName || 'AI Agent'}
               </Badge>
             ) : (
               <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
@@ -74,10 +75,7 @@ function MessageBubble({ message }: { message: Message }) {
 
         <p className="text-sm whitespace-pre-wrap break-words">{message.content}</p>
         
-        <div className={cn(
-          'flex items-center justify-end gap-1 mt-1',
-          isOutgoing ? 'text-muted-foreground/70' : 'text-muted-foreground/70'
-        )}>
+        <div className="flex items-center justify-end gap-1 mt-1 text-muted-foreground/70">
           <span className="text-[10px]">{time}</span>
           {isOutgoing && (
             message.status === 'read' ? (
@@ -102,6 +100,7 @@ export function ChatWindow({
   loadingMessages,
 }: ChatWindowProps) {
   const [inputValue, setInputValue] = useState('')
+  const [showProfile, setShowProfile] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -143,11 +142,13 @@ export function ChatWindow({
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 bg-[var(--chat-bg)] chat-pattern overflow-hidden">
-      {/* Header */}
+    <div className="flex-1 flex flex-row h-full min-h-0 bg-[var(--chat-bg)] overflow-hidden">
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col h-full min-h-0 border-r border-border">
+        {/* Header */}
         <div className="flex-none h-16 px-4 flex items-center justify-between border-b border-border bg-card">
           <div className="flex items-center gap-3">
-            <div className="relative">
+            <div className="relative cursor-pointer" onClick={() => setShowProfile(!showProfile)}>
               <Avatar className="w-10 h-10">
                 <AvatarFallback className={cn(avatarColor, 'text-white font-semibold')}>
                   {initials}
@@ -166,13 +167,10 @@ export function ChatWindow({
                 )}
               </div>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-semibold leading-tight">
-                  {conversation.clientName || conversation.clientPhone}
-                </h3>
-              </div>
-              {/* Номер телефона */}
+            <div className="cursor-pointer" onClick={() => setShowProfile(!showProfile)}>
+              <h3 className="font-semibold leading-tight hover:text-primary transition-colors">
+                {conversation.clientName || conversation.clientPhone}
+              </h3>
               <p className="text-xs text-muted-foreground font-mono">
                 {conversation.clientName ? conversation.clientPhone : ''}
                 <span className="ml-1 not-italic font-sans opacity-60">
@@ -182,109 +180,102 @@ export function ChatWindow({
             </div>
           </div>
 
-        <div className="flex items-center gap-1">
-          <Button
-            variant={conversation.handledBy === 'ai' ? 'default' : 'outline'}
-            size="sm"
-            onClick={onToggleAI}
-            className="gap-1"
-          >
-            <ArrowLeftRight className="w-4 h-4" />
-            {conversation.handledBy === 'ai' ? 'Взять себе' : 'Передать AI'}
-          </Button>
-          <Button variant="ghost" size="icon">
-            <Phone className="w-4 h-4" />
-          </Button>
-          <Button variant="ghost" size="icon">
-            <Search className="w-4 h-4" />
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon">
-                <MoreVertical className="w-4 h-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem>
-                <UserPlus className="w-4 h-4 mr-2" />
-                Создать лида
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Search className="w-4 h-4 mr-2" />
-                Поиск в чате
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem>Экспорт чата</DropdownMenuItem>
-              <DropdownMenuItem>Заблокировать</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex items-center gap-1">
+            <Button
+              variant={showProfile ? 'secondary' : 'ghost'}
+              size="sm"
+              onClick={() => setShowProfile(!showProfile)}
+              className="gap-2"
+            >
+              <User className="w-4 h-4" />
+              Профиль
+            </Button>
+            <Button
+              variant={conversation.handledBy === 'ai' ? 'default' : 'outline'}
+              size="sm"
+              onClick={onToggleAI}
+              className="gap-1"
+            >
+              <ArrowLeftRight className="w-4 h-4" />
+              {conversation.handledBy === 'ai' ? 'Взять себе' : 'Передать AI'}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon">
+                  <MoreVertical className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem> Экспорт чата </DropdownMenuItem>
+                <DropdownMenuItem> Заблокировать </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
-      </div>
 
-      {/* Messages */}
-      <div className="flex-1 min-h-0 overflow-hidden relative">
-        <ScrollArea className="h-full w-full">
-          <div className="p-4 pb-12 space-y-3 max-w-3xl mx-auto">
-            <div className="flex items-center justify-center">
-              <Badge variant="secondary" className="text-xs font-normal">
-                Сегодня
-              </Badge>
+        {/* Messages */}
+        <div className="flex-1 min-h-0 overflow-hidden relative chat-pattern">
+          <ScrollArea className="h-full w-full">
+            <div className="p-4 pb-12 space-y-3 max-w-3xl mx-auto">
+              {loadingMessages && messages.length === 0 ? (
+                <div className="flex justify-center py-8">
+                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                </div>
+              ) : (
+                messages.map((message) => (
+                  <MessageBubble key={message.id} message={message} />
+                ))
+              )}
+              <div ref={messagesEndRef} />
             </div>
-
-            {loadingMessages && messages.length === 0 ? (
-              <div className="flex justify-center py-8">
-                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : (
-              messages.map((message) => (
-                <MessageBubble key={message.id} message={message} />
-              ))
-            )}
-            {/* Невидимый элемент для прокрутки */}
-            <div ref={messagesEndRef} />
-          </div>
-        </ScrollArea>
-      </div>
-
-      {/* Input */}
-      <div className="flex-none p-4 bg-card border-t border-border">
-        <div className="flex items-end gap-2 max-w-3xl mx-auto">
-          <Button variant="ghost" size="icon" className="shrink-0">
-            <Paperclip className="w-5 h-5" />
-          </Button>
-          <div className="flex-1 relative">
-            <Textarea
-              ref={textareaRef}
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Введите сообщение..."
-              className="min-h-[44px] max-h-32 resize-none pr-12"
-              rows={1}
-            />
-          </div>
-          <Button
-            onClick={handleSend}
-            disabled={!inputValue.trim()}
-            className="shrink-0"
-          >
-            <Send className="w-5 h-5" />
-          </Button>
+          </ScrollArea>
         </div>
-        <p className="text-xs text-center text-muted-foreground mt-2">
-          {conversation.handledBy === 'ai' ? (
-            <span className="flex items-center justify-center gap-1">
-              <Bot className="w-3 h-3" />
-              AI автоматически отвечает на сообщения
-            </span>
-          ) : (
-            <span className="flex items-center justify-center gap-1">
-              <User className="w-3 h-3" />
-              Вы отвечаете вручную
-            </span>
-          )}
-        </p>
+
+        {/* Input */}
+        <div className="flex-none p-4 bg-card border-t border-border">
+          <div className="flex items-end gap-2 max-w-3xl mx-auto">
+            <Button variant="ghost" size="icon" className="shrink-0">
+              <Paperclip className="w-5 h-5" />
+            </Button>
+            <div className="flex-1 relative">
+              <Textarea
+                ref={textareaRef}
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleKeyDown}
+                placeholder="Введите сообщение..."
+                className="min-h-[44px] max-h-32 resize-none pr-12"
+                rows={1}
+              />
+            </div>
+            <Button
+              onClick={handleSend}
+              disabled={!inputValue.trim()}
+              className="shrink-0"
+            >
+              <Send className="w-5 h-5" />
+            </Button>
+          </div>
+        </div>
       </div>
+
+      {/* Profile Sidebar */}
+      {showProfile && (
+        <div className="w-[450px] border-l border-border bg-slate-50 overflow-hidden flex flex-col animate-in slide-in-from-right duration-300">
+           <div className="p-4 flex items-center justify-between border-b bg-white">
+              <h4 className="font-bold flex items-center gap-2">
+                <User className="w-4 h-4 text-indigo-600" />
+                Карточка клиента
+              </h4>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowProfile(false)}>
+                <X className="w-4 h-4" />
+              </Button>
+           </div>
+           <div className="flex-1 overflow-auto p-0">
+              <ClientProfileCard phone={conversation.clientPhone} />
+           </div>
+        </div>
+      )}
     </div>
   )
 }

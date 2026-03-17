@@ -97,6 +97,53 @@ final class ProcessAIResponse implements ShouldQueue
                 }
             }
 
+            // ПРОВЕРКА НА КОМАНДУ УСТАНОВКИ ИМЕНИ (SET_NAME: Имя)
+            if (preg_match('/SET_NAME:\s*([^\n\r.]+)/i', $aiText, $nameMatches)) {
+                $newName = trim($nameMatches[1]);
+                $conversation->update(['client_name' => $newName]);
+                
+                // Создаем или обновляем лида
+                $lead = \App\Models\Lead::updateOrCreate(
+                    ['phone' => $conversation->client_phone],
+                    ['name' => $newName, 'source' => 'whatsapp']
+                );
+                
+                // Создаем или обновляем клиента
+                $client = \App\Models\Client::updateOrCreate(
+                    ['phone' => $conversation->client_phone],
+                    ['name' => $newName, 'lead_id' => $lead->id]
+                );
+
+                $conversation->update([
+                    'lead_id' => $lead->id,
+                    'client_id' => $client->id
+                ]);
+
+                // Обновляем название сделки и привязываем клиента
+                \App\Models\Deal::where('lead_id', $lead->id)
+                    ->update([
+                        'title' => 'Диалог WhatsApp: ' . $newName,
+                        'client_id' => $client->id
+                    ]);
+                
+                // Очищаем текст от команды перед отправкой клиенту
+                $aiText = trim(preg_replace('/SET_NAME:\s*[^\n\r.]+/i', '', $aiText));
+            }
+
+            // ПРОВЕРКА НА СМЕНУ СТАТУСА (SET_STATUS: status)
+            if (preg_match('/SET_STATUS:\s*(\w+)/i', $aiText, $statusMatches)) {
+                $newStatus = trim($statusMatches[1]);
+                if ($conversation->lead) {
+                    $conversation->lead->update(['status' => $newStatus]);
+                }
+                $aiText = trim(preg_replace('/SET_STATUS:\s*\w+/i', '', $aiText));
+            }
+
+            if (empty($aiText)) {
+                logger()->warning('AI Job: пустой ответ после удаления команд', ['conversation' => $conversation->id]);
+                return;
+            }
+
             // Сохранить ответ AI в БД
             $aiMessage = Message::create([
                 'conversation_id' => $conversation->id,
@@ -118,8 +165,12 @@ final class ProcessAIResponse implements ShouldQueue
                 $aiText
             );
 
-            // Бродкаст ответа AI
-            broadcast(new MessageReceived($aiMessage->load('agent')));
+            // Бродкаст ответа AI (оборачиваем в try-catch, чтобы ошибка сокета не ломала отправку сообщения)
+            try {
+                broadcast(new MessageReceived($aiMessage->load('agent')));
+            } catch (\Exception $e) {
+                logger()->warning('AI Job: ошибка бродкаста (Soketi может быть выключен)', ['error' => $e->getMessage()]);
+            }
 
         } catch (\Exception $e) {
             logger()->error('AI Job: ошибка генерации ответа', [
@@ -217,6 +268,25 @@ final class ProcessAIResponse implements ShouldQueue
         $prompt .= "Текущая дата и время: " . $now->translatedFormat('l, d F Y, H:i') . ".\n";
         $prompt .= "ТВОЯ РОЛЬ: **{$agent->name}**\n";
         $prompt .= "ТВОЯ СПЕЦИАЛИЗАЦИЯ: " . ($agent->description ?: 'Общие вопросы') . "\n\n";
+
+        // --- ДАННЫЕ О КЛИЕНТЕ ---
+        $prompt .= "### ДАННЫЕ О КЛИЕНТЕ\n";
+        $prompt .= "- **Телефон**: {$this->conversation->client_phone}\n";
+        
+        $clientName = $this->conversation->client_name ?? $this->conversation->lead?->name ?? $this->conversation->client?->name;
+        if ($clientName) {
+            $prompt .= "- **Имя**: {$clientName}\n";
+            $prompt .= "Обращайся к клиенту по имени.\n\n";
+        } else {
+            $prompt .= "- **Имя**: НЕИЗВЕСТНО\n";
+            $prompt .= "ОБЯЗАТЕЛЬНО: Если клиент еще не представился, ты должен вежливо узнать его имя в процессе диалога.\n";
+            $prompt .= "Как только клиент назовет свое имя, ты ОБЯЗАН включить в свой ответ скрытую команду `SET_NAME: [Имя]`. Например: `Очень приятно, Иван! SET_NAME: Иван`. (Команда будет удалена из сообщения автоматически).\n\n";
+        }
+
+        if ($this->conversation->lead) {
+            $prompt .= "- **Статус лида**: {$this->conversation->lead->status}\n";
+            $prompt .= "Ты можешь менять статус лида командой `SET_STATUS: [status]`. Доступные статусы: new, contacted, qualified, proposal, negotiation, won, lost.\n\n";
+        }
 
         // --- ДИНАМИЧЕСКИЙ СПИСОК АГЕНТОВ ДЛЯ РОУТИНГА ---
         $activeAgents = \App\Models\AIAgent::where('is_active', true)

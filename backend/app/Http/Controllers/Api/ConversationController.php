@@ -203,6 +203,35 @@ final class ConversationController extends Controller
             $conversation->update(['status' => 'active']);
         }
 
+        // Если диалог существует (или только что создан), но лид не привязан — создать/привязать
+        if (!$conversation->lead_id) {
+            $lead = \App\Models\Lead::updateOrCreate(
+                ['phone' => $conversation->client_phone],
+                [
+                    'name' => $conversation->client_name ?: 'Новый контакт',
+                    'source' => 'whatsapp',
+                    'status' => 'new',
+                ]
+            );
+            $conversation->update(['lead_id' => $lead->id]);
+
+            // Автоматически создаем сделку для показа в воронке продаж
+            \App\Models\Deal::firstOrCreate(
+                ['lead_id' => $lead->id],
+                [
+                    'title' => 'Диалог WhatsApp: ' . $lead->name,
+                    'stage' => 'first_contact',
+                    'value' => 0,
+                    'assigned_to' => 1 // Администратор по умолчанию
+                ]
+            );
+
+            Log::info('[Lead & Deal Auto-Create] Привязан к диалогу', [
+                'lead_id' => $lead->id,
+                'conversation_id' => $conversation->id,
+            ]);
+        }
+
         // Умное динамическое распределение агента
         if ($conversation->handled_by === 'ai') {
             $bestAgent = $this->findBestAgent((int)$data['whatsapp_account_id'], $data['content']);
@@ -225,6 +254,16 @@ final class ConversationController extends Controller
         // Обновить имя если пришло и ещё не задано
         if (!empty($data['client_name']) && !$conversation->client_name) {
             $conversation->update(['client_name' => $data['client_name']]);
+            // Также обновить имя лида и сделки
+            if ($conversation->lead_id) {
+                \App\Models\Lead::where('id', $conversation->lead_id)
+                    ->where('name', 'Новый контакт')
+                    ->update(['name' => $data['client_name']]);
+                
+                \App\Models\Deal::where('lead_id', $conversation->lead_id)
+                    ->where('title', 'like', '%Новый контакт%')
+                    ->update(['title' => 'Диалог WhatsApp: ' . $data['client_name']]);
+            }
         }
 
         // Создать сообщение

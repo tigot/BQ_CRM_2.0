@@ -22,7 +22,9 @@ import {
   MessageSquare,
   Play, 
   Download, 
-  RefreshCw 
+  RefreshCw,
+  MoreVertical,
+  X
 } from 'lucide-react'
 import { calls as callsApi, kcell as kcellApi } from '@/lib/api'
 import { toast } from 'sonner'
@@ -30,11 +32,19 @@ import { cn } from '@/lib/utils'
 import type { Call } from '@/lib/types'
 import { format } from 'date-fns'
 import { ru } from 'date-fns/locale'
+import { 
+  Sheet, 
+  SheetContent, 
+  SheetHeader, 
+  SheetTitle 
+} from '@/components/ui/sheet'
+import { ClientProfileCard } from '@/components/dashboard/client_profile_card'
 
 export default function CallsHistoryPage() {
   const [calls, setCalls] = useState<Call[]>([])
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
+  const [selectedPhone, setSelectedPhone] = useState<string | null>(null)
 
   useEffect(() => {
     loadCalls()
@@ -42,10 +52,12 @@ export default function CallsHistoryPage() {
 
   const loadCalls = async () => {
     try {
+      setLoading(true)
       const res = await callsApi.list()
       setCalls(res.data)
     } catch (error) {
       console.error('Ошибка при загрузке истории звонков:', error)
+      toast.error('Не удалось загрузить звонки')
     } finally {
       setLoading(false)
     }
@@ -55,7 +67,7 @@ export default function CallsHistoryPage() {
     try {
       setSyncing(true)
       const res = await kcellApi.syncHistory('this_week')
-      toast.success(res.message)
+      toast.success(res.message || 'Синхронизация завершена')
       await loadCalls()
     } catch (error: any) {
       toast.error('Ошибка синхронизации: ' + error.message)
@@ -122,7 +134,11 @@ export default function CallsHistoryPage() {
                   </TableRow>
                 ) : (
                   calls.map((call) => (
-                    <TableRow key={call.id} className="hover:bg-slate-50/50">
+                    <TableRow 
+                      key={call.id} 
+                      className="hover:bg-slate-50/50 cursor-pointer group"
+                      onClick={() => setSelectedPhone(call.phone)}
+                    >
                       <TableCell className="font-medium">
                         {format(new Date(call.startedAt), 'dd MMM, HH:mm', { locale: ru })}
                       </TableCell>
@@ -144,7 +160,7 @@ export default function CallsHistoryPage() {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col">
-                          <span className="font-semibold text-slate-800">{call.clientName || 'Неизвестный'}</span>
+                          <span className="font-semibold text-slate-800 group-hover:text-primary transition-colors">{call.clientName || 'Неизвестный'}</span>
                           <span className="text-xs text-muted-foreground font-mono">{call.phone}</span>
                         </div>
                       </TableCell>
@@ -160,7 +176,7 @@ export default function CallsHistoryPage() {
                           <span className="text-sm">{call.managerName}</span>
                         </div>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex justify-end gap-1">
                           {call.recordingUrl && (
                             <>
@@ -185,8 +201,13 @@ export default function CallsHistoryPage() {
                               </Button>
                             </>
                           )}
-                          <Button variant="ghost" size="icon" title="Добавить заметку">
-                            <MessageSquare className="w-4 h-4 text-slate-400" />
+                          <Button 
+                            variant="ghost" 
+                            size="icon" 
+                            title="Карточка клиента" 
+                            onClick={() => setSelectedPhone(call.phone)}
+                          >
+                            <User className="w-4 h-4 text-slate-400" />
                           </Button>
                         </div>
                       </TableCell>
@@ -198,6 +219,20 @@ export default function CallsHistoryPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Sheet open={!!selectedPhone} onOpenChange={(open) => !open && setSelectedPhone(null)}>
+        <SheetContent className="p-0 sm:max-w-[500px] flex flex-col h-full">
+          <SheetHeader className="p-4 border-b bg-white">
+            <SheetTitle className="flex items-center gap-2">
+              <User className="w-5 h-5 text-indigo-600" />
+              Профиль звонившего
+            </SheetTitle>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto bg-slate-50">
+            {selectedPhone && <ClientProfileCard phone={selectedPhone} />}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   )
 }

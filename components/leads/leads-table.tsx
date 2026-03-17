@@ -38,7 +38,6 @@ import {
   Phone,
 } from 'lucide-react'
 import type { Lead } from '@/lib/types'
-import { users } from '@/lib/data'
 import { useSip } from '@/components/sip/sip-provider'
 
 interface LeadsTableProps {
@@ -164,7 +163,6 @@ export function LeadsTable({ leads, onEdit, onDelete }: LeadsTableProps) {
               </TableRow>
             ) : (
               filteredLeads.map((lead) => {
-                const assignee = users.find((u) => u.id === lead.assignedTo)
                 const initials = lead.name
                   .split(' ')
                   .map((n) => n[0])
@@ -210,14 +208,14 @@ export function LeadsTable({ leads, onEdit, onDelete }: LeadsTableProps) {
                       <span className="font-medium">{formatCurrency(lead.value)}</span>
                     </TableCell>
                     <TableCell>
-                      {assignee ? (
+                      {lead.assignedUser ? (
                         <div className="flex items-center gap-2">
                           <Avatar className="w-6 h-6">
                             <AvatarFallback className="text-xs">
-                              {assignee.name.charAt(0)}
+                              {lead.assignedUser.name.charAt(0)}
                             </AvatarFallback>
                           </Avatar>
-                          <span className="text-sm">{assignee.name.split(' ')[0]}</span>
+                          <span className="text-sm">{lead.assignedUser.name}</span>
                         </div>
                       ) : (
                         <span className="text-sm text-muted-foreground">Не назначен</span>

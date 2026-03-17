@@ -1,22 +1,64 @@
 'use client'
 
+import { useState, useEffect } from 'react'
 import { Header } from '@/components/dashboard/header'
 import { KPICards } from '@/components/dashboard/kpi-cards'
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
 import { RecentDeals } from '@/components/dashboard/recent-deals'
 import { ConversationPreview } from '@/components/dashboard/conversation-preview'
-import { dashboardStats, activities, deals, conversations } from '@/lib/data'
+import { dashboard, deals as dealsApi, conversations as conversationsApi } from '@/lib/api'
+import type { DashboardStats, Activity, Deal, Conversation } from '@/lib/types'
+import { Loader2 } from 'lucide-react'
 
 export default function DashboardPage() {
-  const recentDeals = deals.slice(0, 5)
-  const recentConversations = conversations.filter(c => c.status === 'active').slice(0, 3)
+  const [stats, setStats] = useState<DashboardStats | null>(null)
+  const [recentActivities, setRecentActivities] = useState<Activity[]>([])
+  const [recentDeals, setRecentDeals] = useState<Deal[]>([])
+  const [recentConversations, setRecentConversations] = useState<Conversation[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setIsLoading(true)
+        const [statsData, activitiesData, dealsData, conversationsData] = await Promise.all([
+          dashboard.stats(),
+          dashboard.activities(),
+          dealsApi.list({ per_page: 5 }),
+          conversationsApi.list({ status: 'active' })
+        ])
+        
+        setStats(statsData)
+        setRecentActivities(activitiesData)
+        setRecentDeals(dealsData.data)
+        setRecentConversations(conversationsData.data.slice(0, 3))
+      } catch (error) {
+        console.error('Failed to fetch dashboard data:', error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchData()
+  }, [])
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col h-full">
+        <Header title="Дашборд" />
+        <div className="flex-1 flex items-center justify-center">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col h-full">
       <Header title="Дашборд" />
       <div className="flex-1 overflow-auto p-6 space-y-6">
         {/* KPI Cards */}
-        <KPICards stats={dashboardStats} />
+        {stats && <KPICards stats={stats} />}
 
         {/* Main content grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -27,7 +69,7 @@ export default function DashboardPage() {
           
           {/* Activity feed */}
           <div>
-            <ActivityFeed activities={activities} />
+            <ActivityFeed activities={recentActivities} />
           </div>
         </div>
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/select'
 import { FieldGroup, Field, FieldLabel } from '@/components/ui/field'
 import type { Lead, LeadSource } from '@/lib/types'
-import { users } from '@/lib/data'
+import { auth } from '@/lib/api'
 
 interface LeadFormProps {
   lead?: Lead
@@ -21,7 +21,13 @@ interface LeadFormProps {
   onCancel: () => void
 }
 
+interface ManagerOption {
+  id: string
+  name: string
+}
+
 export function LeadForm({ lead, onSubmit, onCancel }: LeadFormProps) {
+  const [managers, setManagers] = useState<ManagerOption[]>([])
   const [formData, setFormData] = useState({
     name: lead?.name || '',
     phone: lead?.phone || '',
@@ -32,6 +38,22 @@ export function LeadForm({ lead, onSubmit, onCancel }: LeadFormProps) {
     assignedTo: lead?.assignedTo || '',
     tags: lead?.tags?.join(', ') || '',
   })
+
+  useEffect(() => {
+    // Загружаем список менеджеров
+    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'}/users`, {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('crm_token')}`,
+        Accept: 'application/json',
+      },
+    })
+      .then(r => r.json())
+      .then(data => {
+        const list = Array.isArray(data) ? data : data.data || []
+        setManagers(list.map((u: any) => ({ id: String(u.id), name: u.name })))
+      })
+      .catch(() => {})
+  }, [])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -46,8 +68,6 @@ export function LeadForm({ lead, onSubmit, onCancel }: LeadFormProps) {
       tags: formData.tags ? formData.tags.split(',').map(t => t.trim()) : [],
     })
   }
-
-  const managers = users.filter(u => u.role === 'manager' || u.role === 'admin')
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">

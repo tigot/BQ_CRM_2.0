@@ -1,20 +1,49 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Header } from '@/components/dashboard/header'
 import { KanbanBoard } from '@/components/pipeline/kanban-board'
-import { deals as initialDeals } from '@/lib/data'
+import { deals as api } from '@/lib/api'
 import type { Deal, DealStage } from '@/lib/types'
+import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 
 export default function PipelinePage() {
-  const [deals, setDeals] = useState<Deal[]>(initialDeals)
+  const [deals, setDeals] = useState<Deal[]>([])
+  const [isLoading, setIsLoading] = useState(true)
 
-  const handleDealMove = (dealId: string, newStage: DealStage) => {
-    setDeals(deals.map(deal =>
-      deal.id === dealId
-        ? { ...deal, stage: newStage, updatedAt: new Date().toISOString() }
-        : deal
-    ))
+  const fetchDeals = async () => {
+    try {
+      setIsLoading(true)
+      const response = await api.list()
+      setDeals(response.data)
+    } catch (error) {
+      console.error('Failed to fetch deals:', error)
+      toast.error('Не удалось загрузить сделки')
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchDeals()
+  }, [])
+
+  const handleDealMove = async (dealId: string, newStage: DealStage) => {
+    try {
+      // Optimistic update
+      const oldDeals = [...deals]
+      setDeals(deals.map(deal =>
+        deal.id === dealId ? { ...deal, stage: newStage } : deal
+      ))
+
+      await api.updateStage(dealId, newStage)
+      toast.success('Этап сделки изменен')
+    } catch (error) {
+      console.error('Failed to move deal:', error)
+      toast.error('Не удалось сохранить изменения')
+      fetchDeals() // Rollback
+    }
   }
 
   const handleDealUpdate = (updatedDeal: Deal) => {
@@ -33,11 +62,18 @@ export default function PipelinePage() {
             Перетаскивайте сделки между этапами
           </p>
         </div>
-        <KanbanBoard
-          deals={deals}
-          onDealMove={handleDealMove}
-          onDealUpdate={handleDealUpdate}
-        />
+        
+        {isLoading ? (
+          <div className="flex items-center justify-center p-12">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          </div>
+        ) : (
+          <KanbanBoard
+            deals={deals}
+            onDealMove={handleDealMove}
+            onDealUpdate={handleDealUpdate}
+          />
+        )}
       </div>
     </div>
   )

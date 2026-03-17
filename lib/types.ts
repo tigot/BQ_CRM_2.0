@@ -30,6 +30,10 @@ export interface Lead {
   source: LeadSource
   status: LeadStatus
   assignedTo?: string
+  assignedUser?: {
+    id: string
+    name: string
+  }
   value?: number
   notes: Note[]
   tags: string[]
@@ -73,7 +77,19 @@ export interface Deal {
   stage: DealStage
   clientId?: string
   leadId?: string
+  client?: {
+    id: string
+    name: string
+  }
+  lead?: {
+    id: string
+    name: string
+  }
   assignedTo: string
+  assignedUser?: {
+    id: string
+    name: string
+  }
   expectedCloseDate?: string
   notes: Note[]
   createdAt: string
@@ -107,7 +123,15 @@ export interface Conversation {
   leadId?: string
   handledBy: 'ai' | 'manager'
   currentAgentId?: string
+  currentAgent?: {
+    id: string
+    name: string
+  }
   assignedManagerId?: string
+  assignedManager?: {
+    id: string
+    name: string
+  }
   lastMessage?: string
   lastMessageAt: string
   unreadCount: number

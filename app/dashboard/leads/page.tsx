@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Header } from '@/components/dashboard/header'
 import { LeadsTable } from '@/components/leads/leads-table'
 import { LeadForm } from '@/components/leads/lead-form'
@@ -12,41 +12,69 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
-import { Plus } from 'lucide-react'
-import { leads as initialLeads } from '@/lib/data'
+import { Plus, Loader2 } from 'lucide-react'
+import { leads as api } from '@/lib/api'
 import type { Lead } from '@/lib/types'
+import { toast } from 'sonner'
 
 export default function LeadsPage() {
-  const [leads, setLeads] = useState<Lead[]>(initialLeads)
+  const [leads, setLeads] = useState<Lead[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingLead, setEditingLead] = useState<Lead | null>(null)
 
-  const handleCreateLead = (lead: Partial<Lead>) => {
-    const newLead: Lead = {
-      id: `lead_${Date.now()}`,
-      name: lead.name || '',
-      phone: lead.phone || '',
-      email: lead.email,
-      company: lead.company,
-      source: lead.source || 'other',
-      status: 'new',
-      value: lead.value,
-      notes: [],
-      tags: lead.tags || [],
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+  const fetchLeads = async () => {
+    try {
+      setIsLoading(true)
+      const response = await api.list()
+      setLeads(response.data)
+    } catch (error) {
+      console.error('Failed to fetch leads:', error)
+      toast.error('Не удалось загрузить список лидов')
+    } finally {
+      setIsLoading(false)
     }
-    setLeads([newLead, ...leads])
-    setIsFormOpen(false)
   }
 
-  const handleUpdateLead = (updatedLead: Lead) => {
-    setLeads(leads.map(l => l.id === updatedLead.id ? { ...updatedLead, updatedAt: new Date().toISOString() } : l))
-    setEditingLead(null)
+  useEffect(() => {
+    fetchLeads()
+  }, [])
+
+  const handleCreateLead = async (data: Partial<Lead>) => {
+    try {
+      await api.create(data)
+      toast.success('Лид успешно создан')
+      setIsFormOpen(false)
+      fetchLeads()
+    } catch (error) {
+      console.error('Failed to create lead:', error)
+      toast.error('Ошибка при создании лида')
+    }
   }
 
-  const handleDeleteLead = (id: string) => {
-    setLeads(leads.filter(l => l.id !== id))
+  const handleUpdateLead = async (data: Partial<Lead>) => {
+    if (!editingLead) return
+    try {
+      await api.update(editingLead.id, data)
+      toast.success('Лид обновлен')
+      setEditingLead(null)
+      fetchLeads()
+    } catch (error) {
+      console.error('Failed to update lead:', error)
+      toast.error('Ошибка при обновлении лида')
+    }
+  }
+
+  const handleDeleteLead = async (id: string) => {
+    if (!confirm('Вы уверены, что хотите удалить этого лида?')) return
+    try {
+      await api.delete(id)
+      toast.success('Лид удален')
+      fetchLeads()
+    } catch (error) {
+      console.error('Failed to delete lead:', error)
+      toast.error('Ошибка при удалении лида')
+    }
   }
 
   const handleEditLead = (lead: Lead) => {
@@ -60,7 +88,9 @@ export default function LeadsPage() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className="text-2xl font-bold">Управление лидами</h2>
-            <p className="text-muted-foreground">Всего лидов: {leads.length}</p>
+            <p className="text-muted-foreground">
+              {isLoading ? 'Загрузка...' : `Всего лидов: ${leads.length}`}
+            </p>
           </div>
           <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
             <DialogTrigger asChild>
@@ -81,11 +111,17 @@ export default function LeadsPage() {
           </Dialog>
         </div>
 
-        <LeadsTable
-          leads={leads}
-          onEdit={handleEditLead}
-          onDelete={handleDeleteLead}
-        />
+        {isLoading ? (
+          <div className="flex items-center justify-center p-12">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          </div>
+        ) : (
+          <LeadsTable
+            leads={leads}
+            onEdit={handleEditLead}
+            onDelete={handleDeleteLead}
+          />
+        )}
       </div>
 
       {/* Edit Dialog */}
@@ -97,7 +133,7 @@ export default function LeadsPage() {
           {editingLead && (
             <LeadForm
               lead={editingLead}
-              onSubmit={(data) => handleUpdateLead({ ...editingLead, ...data })}
+              onSubmit={handleUpdateLead}
               onCancel={() => setEditingLead(null)}
             />
           )}

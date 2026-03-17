@@ -19,6 +19,8 @@ use App\Http\Controllers\Api\KcellController;
 |--------------------------------------------------------------------------
 */
 
+use App\Http\Controllers\Api\ClientProfileController;
+
 Route::prefix('v1')->group(function () {
 
     // ── Public routes ──────────────────────────────────────────────────
@@ -43,6 +45,9 @@ Route::prefix('v1')->group(function () {
         // Dashboard
         Route::get('dashboard/stats', [DashboardController::class, 'stats']);
         Route::get('dashboard/activities', [DashboardController::class, 'activities']);
+
+        // Profile aggregation
+        Route::get('client-profile', [ClientProfileController::class, 'getProfile']);
 
         // Leads
         Route::apiResource('leads', LeadController::class);

@@ -15,7 +15,6 @@ import {
 import { MoreHorizontal, Calendar, User, GripVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Deal, DealStage } from '@/lib/types'
-import { users, leads, clients } from '@/lib/data'
 
 interface KanbanBoardProps {
   deals: Deal[]
@@ -113,10 +112,7 @@ export function KanbanBoard({ deals, onDealMove, onDealUpdate }: KanbanBoardProp
             <ScrollArea className="flex-1 p-2">
               <div className="space-y-2">
                 {stageDeals.map((deal) => {
-                  const assignee = users.find((u) => u.id === deal.assignedTo)
-                  const lead = deal.leadId ? leads.find((l) => l.id === deal.leadId) : null
-                  const client = deal.clientId ? clients.find((c) => c.id === deal.clientId) : null
-                  const contactName = client?.name || lead?.name || 'Не указан'
+                  const contactName = deal.client?.name || deal.lead?.name || 'Не указан'
 
                   return (
                     <Card
@@ -179,15 +175,15 @@ export function KanbanBoard({ deals, onDealMove, onDealUpdate }: KanbanBoardProp
                           )}
                         </div>
 
-                        {assignee && (
+                        {deal.assignedUser && (
                           <div className="mt-3 pt-2 border-t flex items-center gap-2">
                             <Avatar className="w-5 h-5">
                               <AvatarFallback className="text-[10px]">
-                                {assignee.name.charAt(0)}
+                                {deal.assignedUser.name.charAt(0)}
                               </AvatarFallback>
                             </Avatar>
                             <span className="text-xs text-muted-foreground truncate">
-                              {assignee.name}
+                              {deal.assignedUser.name}
                             </span>
                           </div>
                         )}

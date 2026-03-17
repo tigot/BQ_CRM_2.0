@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ArrowRight, Bot, User, MessageSquare } from 'lucide-react'
 import type { Conversation } from '@/lib/types'
-import { aiAgents, users } from '@/lib/data'
 
 interface ConversationPreviewProps {
   conversations: Conversation[]
@@ -48,8 +47,6 @@ export function ConversationPreview({ conversations }: ConversationPreviewProps)
       <CardContent>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {conversations.map((conv) => {
-            const agent = conv.currentAgentId ? aiAgents.find(a => a.id === conv.currentAgentId) : null
-            const manager = conv.assignedManagerId ? users.find(u => u.id === conv.assignedManagerId) : null
             const initials = conv.clientName
               ?.split(' ')
               .map((n) => n[0])
@@ -91,12 +88,12 @@ export function ConversationPreview({ conversations }: ConversationPreviewProps)
                       {conv.handledBy === 'ai' ? (
                         <Badge variant="secondary" className="text-xs">
                           <Bot className="w-3 h-3 mr-1" />
-                          {agent?.name || 'AI'}
+                          {conv.currentAgent?.name || 'AI'}
                         </Badge>
                       ) : (
                         <Badge variant="outline" className="text-xs">
                           <User className="w-3 h-3 mr-1" />
-                          {manager?.name || 'Менеджер'}
+                          {conv.assignedManager?.name || 'Менеджер'}
                         </Badge>
                       )}
                       {conv.unreadCount > 0 && (
