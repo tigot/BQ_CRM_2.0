@@ -151,7 +151,12 @@ final class ProcessAIResponse implements ShouldQueue
 
     private function prepareSystemPrompt($agent): string
     {
-        $prompt = $agent->system_prompt;
+        $now = \Carbon\Carbon::now()->locale('ru');
+        $dateTimeInfo = "Текущая дата и время: " . $now->translatedFormat('l, d F Y, H:i') . ".\n";
+        $dateTimeInfo .= "Используй эту информацию, если клиент спрашивает о времени, датах или возможности записи.\n\n";
+
+        $prompt = $dateTimeInfo . $agent->system_prompt;
+        
         if ($agent->knowledge_base) {
             $prompt .= "\n\n===База знаний===\n" . json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         }

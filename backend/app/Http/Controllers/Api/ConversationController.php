@@ -203,6 +203,18 @@ final class ConversationController extends Controller
             $conversation->update(['status' => 'active']);
         }
 
+        // Авто-распределение агента, если он не назначен или назначен неактивный/удаленный
+        if ($conversation->handled_by === 'ai') {
+            $currentAgent = $conversation->currentAgent;
+            if (!$currentAgent || !$currentAgent->is_active) {
+                $agent = $this->findBestAgent((int)$data['whatsapp_account_id'], $data['content']);
+                if ($agent) {
+                    $conversation->update(['current_agent_id' => $agent->id]);
+                    $conversation->load('currentAgent');
+                }
+            }
+        }
+
         // Обновить имя если пришло и ещё не задано
         if (!empty($data['client_name']) && !$conversation->client_name) {
             $conversation->update(['client_name' => $data['client_name']]);
@@ -226,11 +238,43 @@ final class ConversationController extends Controller
         broadcast(new MessageReceived($message));
 
         // Если обрабатывает AI — запустить Job
+        // Важно: берем уже обновленный из БД или установленный выше current_agent_id
         if ($conversation->handled_by === 'ai' && $conversation->current_agent_id) {
             ProcessAIResponse::dispatch($conversation, $message)
                 ->delay(now()->addMilliseconds($conversation->currentAgent?->response_delay ?? 1500));
         }
 
         return response()->json(['status' => 'ok']);
+    }
+
+    /**
+     * Поиск наиболее подходящего агента на основе текста сообщения и привязки к аккаунту.
+     */
+    private function findBestAgent(int $accountId, string $content): ?\App\Models\AIAgent
+    {
+        // 1. Получаем всех активных агентов
+        $activeAgents = \App\Models\AIAgent::where('is_active', true)->get();
+        if ($activeAgents->isEmpty()) {
+            return null;
+        }
+
+        $content = mb_strtolower($content);
+
+        // 2. Сначала ищем тех, кто привязан к этому WhatsApp аккаунту И имеет подходящий триггер
+        foreach ($activeAgents as $agent) {
+            if ($agent->handlesWhatsAppAccount($accountId) && $agent->matchesTrigger($content)) {
+                return $agent;
+            }
+        }
+
+        // 3. Если по триггеру не нашли, ищем любого агента, привязанного к этому аккаунту (как дефолтный)
+        foreach ($activeAgents as $agent) {
+            if ($agent->handlesWhatsAppAccount($accountId)) {
+                return $agent;
+            }
+        }
+
+        // 4. Если к аккаунту никто не привязан — берем глобального первого активного
+        return $activeAgents->first();
     }
 }

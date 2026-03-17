@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Header } from '@/components/dashboard/header'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -41,38 +41,120 @@ import {
   Copy,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { aiAgents as initialAgents, whatsappAccounts } from '@/lib/data'
-import type { AIAgent } from '@/lib/types'
+import { agents as agentsApi, whatsapp as whatsappApi } from '@/lib/api'
+import type { AIAgent, WhatsAppAccount } from '@/lib/types'
+import { useToast } from '@/components/ui/use-toast'
+import { Loader2 } from 'lucide-react'
 
 export default function AgentsPage() {
-  const [agents, setAgents] = useState<AIAgent[]>(initialAgents)
+  const [agents, setAgents] = useState<AIAgent[]>([])
+  const [whatsappAccounts, setWhatsappAccounts] = useState<WhatsAppAccount[]>([])
   const [selectedAgent, setSelectedAgent] = useState<AIAgent | null>(null)
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isProcessing, setIsProcessing] = useState<string | null>(null)
+  const { toast } = useToast()
 
-  const handleToggleActive = (agentId: string) => {
-    setAgents(agents.map(agent =>
-      agent.id === agentId
-        ? { ...agent, isActive: !agent.isActive }
-        : agent
-    ))
-  }
-
-  const handleDelete = (agentId: string) => {
-    setAgents(agents.filter(agent => agent.id !== agentId))
-    if (selectedAgent?.id === agentId) {
-      setSelectedAgent(null)
+  // ── Загрузка данных ────────────────────────────────────────────────────────
+  const fetchData = async () => {
+    setIsLoading(true)
+    try {
+      const [agentsRes, whatsappRes] = await Promise.all([
+        agentsApi.list(),
+        whatsappApi.list()
+      ])
+      
+      const agentsList = Array.isArray(agentsRes) ? agentsRes : (agentsRes as any).data || []
+      const whatsappList = Array.isArray(whatsappRes) ? whatsappRes : (whatsappRes as any).data || []
+      
+      setAgents(agentsList)
+      setWhatsappAccounts(whatsappList)
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "Ошибка загрузки",
+        description: "Не удалось загрузить данные агентов"
+      })
+    } finally {
+      setIsLoading(false)
     }
   }
 
-  const handleDuplicate = (agent: AIAgent) => {
-    const newAgent: AIAgent = {
-      ...agent,
-      id: `agent_${Date.now()}`,
-      name: `${agent.name} (копия)`,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+  useEffect(() => {
+    fetchData()
+  }, [])
+
+  // ── Действия ────────────────────────────────────────────────────────────────
+  const handleToggleActive = async (agentId: string) => {
+    setIsProcessing(agentId)
+    try {
+      await agentsApi.toggle(agentId)
+      setAgents(prev => prev.map(agent =>
+        agent.id === agentId
+          ? { ...agent, isActive: !agent.isActive }
+          : agent
+      ))
+      toast({ title: "Статус обновлен" })
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "Ошибка",
+        description: "Не удалось переключить статус агента"
+      })
+    } finally {
+      setIsProcessing(null)
     }
-    setAgents([...agents, newAgent])
+  }
+
+  const handleDelete = async (agentId: string) => {
+    if (!confirm('Вы уверены, что хотите удалить этого агента?')) return
+    
+    setIsProcessing(agentId)
+    try {
+      await agentsApi.delete(agentId)
+      setAgents(prev => prev.filter(agent => agent.id !== agentId))
+      if (selectedAgent?.id === agentId) {
+        setSelectedAgent(null)
+      }
+      toast({ title: "Агент удален" })
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "Ошибка",
+        description: "Не удалось удалить агента"
+      })
+    } finally {
+      setIsProcessing(null)
+    }
+  }
+
+  const handleDuplicate = async (agent: AIAgent) => {
+    setIsProcessing(agent.id)
+    try {
+      const data = {
+        name: `${agent.name} (копия)`,
+        description: agent.description,
+        role: agent.role,
+        system_prompt: agent.systemPrompt,
+        knowledge_base: agent.knowledgeBase,
+        triggers: agent.triggers,
+        is_active: false, // Копия по умолчанию выключена
+        assigned_whatsapp_ids: [],
+        response_delay: agent.responseDelay,
+      }
+      const res = await agentsApi.create(data as any)
+      const newAgent = (res as any).data || res
+      setAgents([...agents, newAgent])
+      toast({ title: "Копия создана" })
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "Ошибка",
+        description: "Не удалось дублировать агента"
+      })
+    } finally {
+      setIsProcessing(null)
+    }
   }
 
   const roleIcons: Record<string, typeof Bot> = {
@@ -114,15 +196,48 @@ export default function AgentsPage() {
               </DialogHeader>
               <CreateAgentForm
                 onCancel={() => setIsCreateDialogOpen(false)}
-                onCreate={(agent) => {
-                  setAgents([...agents, agent])
-                  setIsCreateDialogOpen(false)
+                onCreate={async (agentData) => {
+                  try {
+                    // Трансформируем ключи для бэкенда
+                    const payload = {
+                      name: agentData.name,
+                      description: agentData.description,
+                      role: agentData.role,
+                      system_prompt: agentData.systemPrompt,
+                      knowledge_base: agentData.knowledgeBase,
+                      triggers: agentData.triggers,
+                      is_active: agentData.isActive,
+                      assigned_whatsapp_ids: agentData.assignedWhatsAppIds,
+                      response_delay: agentData.responseDelay,
+                    }
+                    const res = await agentsApi.create(payload as any)
+                    const newAgent = (res as any).data || res
+                    setAgents([...agents, newAgent])
+                    setIsCreateDialogOpen(false)
+                    toast({ title: "Агент создан" })
+                  } catch (err) {
+                    toast({
+                      variant: "destructive",
+                      title: "Ошибка создания",
+                      description: "Убедитесь, что все поля заполнены корректно"
+                    })
+                  }
                 }}
               />
             </DialogContent>
           </Dialog>
         </div>
 
+        {/* Loading state */}
+        {isLoading && (
+          <div className="flex flex-col items-center justify-center py-24">
+            <Loader2 className="w-8 h-8 animate-spin text-primary mb-4" />
+            <p className="text-muted-foreground">Загрузка агентов...</p>
+          </div>
+        )}
+
+        {!isLoading && (
+        <>
         {/* Info card about Gemini */}
         <Card className="mb-6 border-primary/50 bg-primary/5">
           <CardContent className="p-4">
@@ -174,6 +289,7 @@ export default function AgentsPage() {
                     </div>
                     <Switch
                       checked={agent.isActive}
+                      disabled={isProcessing === agent.id}
                       onCheckedChange={() => handleToggleActive(agent.id)}
                     />
                   </div>
@@ -246,10 +362,15 @@ export default function AgentsPage() {
                       variant="ghost"
                       size="icon"
                       className="text-destructive hover:text-destructive"
+                      disabled={isProcessing === agent.id}
                       onClick={() => handleDelete(agent.id)}
                       title="Удалить"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      {isProcessing === agent.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
                     </Button>
                   </div>
                 </CardContent>
@@ -273,6 +394,8 @@ export default function AgentsPage() {
             </CardContent>
           </Card>
         )}
+        </>
+        )}
       </div>
 
       {/* Agent Settings Sheet */}
@@ -287,9 +410,33 @@ export default function AgentsPage() {
           {selectedAgent && (
             <AgentSettings
               agent={selectedAgent}
-              onSave={(updated) => {
-                setAgents(agents.map(a => a.id === updated.id ? updated : a))
-                setSelectedAgent(null)
+              whatsappAccounts={whatsappAccounts}
+              onSave={async (updated) => {
+                try {
+                  // Трансформируем ключи для бэкенда
+                  const payload = {
+                    name: updated.name,
+                    description: updated.description,
+                    role: updated.role,
+                    system_prompt: updated.systemPrompt,
+                    knowledge_base: updated.knowledgeBase,
+                    triggers: updated.triggers,
+                    is_active: updated.isActive,
+                    assigned_whatsapp_ids: updated.assignedWhatsAppIds,
+                    response_delay: updated.responseDelay,
+                  }
+                  const res = await agentsApi.update(updated.id, payload as any)
+                  const updatedAgent = (res as any).data || res
+                  setAgents(agents.map(a => a.id === updatedAgent.id ? updatedAgent : a))
+                  setSelectedAgent(null)
+                  toast({ title: "Настройки сохранены" })
+                } catch (err) {
+                  toast({
+                    variant: "destructive",
+                    title: "Ошибка сохранения",
+                    description: "Не удалось обновить данные на сервере"
+                  })
+                }
               }}
               onCancel={() => setSelectedAgent(null)}
             />
@@ -386,10 +533,12 @@ function CreateAgentForm({
 
 function AgentSettings({
   agent,
+  whatsappAccounts,
   onSave,
   onCancel,
 }: {
   agent: AIAgent
+  whatsappAccounts: WhatsAppAccount[]
   onSave: (agent: AIAgent) => void
   onCancel: () => void
 }) {
@@ -398,10 +547,11 @@ function AgentSettings({
   return (
     <div className="mt-6">
       <Tabs defaultValue="general">
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="general">Основное</TabsTrigger>
           <TabsTrigger value="prompt">Промпт</TabsTrigger>
           <TabsTrigger value="knowledge">База знаний</TabsTrigger>
+          <TabsTrigger value="whatsapp">Подключения</TabsTrigger>
         </TabsList>
 
         <TabsContent value="general" className="space-y-4 mt-4">
@@ -484,6 +634,35 @@ function AgentSettings({
                 className="min-h-[250px] font-mono text-sm"
               />
             </Field>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="whatsapp" className="mt-4">
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Выберите WhatsApp аккаунты, на которых будет работать этот агент.
+            </p>
+            <div className="grid gap-2">
+              {whatsappAccounts.map(wa => (
+                <div key={wa.id} className="flex items-center justify-between p-3 border rounded-lg">
+                  <div>
+                    <p className="font-medium">{wa.name}</p>
+                    <p className="text-xs text-muted-foreground">{wa.phone}</p>
+                  </div>
+                  <Switch 
+                    checked={editedAgent.assignedWhatsAppIds?.includes(wa.id)}
+                    onCheckedChange={(checked) => {
+                      const ids = editedAgent.assignedWhatsAppIds || []
+                      if (checked) {
+                        setEditedAgent({ ...editedAgent, assignedWhatsAppIds: [...ids, wa.id] })
+                      } else {
+                        setEditedAgent({ ...editedAgent, assignedWhatsAppIds: ids.filter(id => id !== wa.id) })
+                      }
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
           </div>
         </TabsContent>
       </Tabs>
