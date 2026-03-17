@@ -34,7 +34,14 @@ final class KcellService
                 'limit' => 100,
             ];
 
-            $queryParams = array_filter(array_merge($defaultParams, $params), fn($v) => !is_null($v) && $v !== '');
+            $queryParams = array_merge($defaultParams, $params);
+
+            // Time rules from documentation
+            if (!isset($queryParams['period']) && !isset($queryParams['start']) && !isset($queryParams['end'])) {
+                $queryParams['period'] = 'today';
+            }
+
+            $queryParams = array_filter($queryParams, fn($v) => !is_null($v) && $v !== '');
 
             $response = Http::withoutVerifying()
                 ->withHeaders([
@@ -137,20 +144,55 @@ final class KcellService
         return $call;
     }
 
+    /**
+     * Smart sync: fetch from last known call time to now
+     */
+    public function syncRecentCalls(array $params = []): int
+    {
+        if (!isset($params['period']) && !isset($params['start'])) {
+            $lastCall = Call::whereNotNull('sip_call_id')->latest('started_at')->first();
+            if ($lastCall) {
+                // Kcell format: YYYYmmddTHHMMSSZ
+                $params['start'] = $lastCall->started_at->format('Ymd\THis\Z');
+            } else {
+                $params['period'] = 'this_month'; // Deep sync if empty DB
+            }
+        }
+
+        $history = $this->getHistory($params);
+        $syncedCount = 0;
+
+        foreach ($history as $callData) {
+            try {
+                $this->updateOrCreateCall($callData);
+                $syncedCount++;
+            } catch (\Exception $e) {
+                Log::warning('Failed to sync Kcell call during smart sync:', [
+                    'uid' => $callData['uid'] ?? 'unknown',
+                    'error' => $e->getMessage()
+                ]);
+            }
+        }
+
+        return $syncedCount;
+    }
+
     private function associateCallWithEntities(Call $call): void
     {
-        // Simple association logic (could be moved to an Observer or common trait)
         $phone = $call->phone;
+        if (!$phone || $phone === 'Unknown') return;
+
+        $phoneArr = preg_replace('/\D/', '', $phone);
         
         // Find client
-        $client = \App\Models\Client::where('phone', 'like', "%{$phone}%")->first();
+        $client = \App\Models\Client::get()->first(fn($c) => preg_replace('/\D/', '', $c->phone) === $phoneArr);
         if ($client) {
             $call->update(['client_id' => $client->id, 'client_name' => $client->name]);
             return;
         }
 
         // Find lead
-        $lead = \App\Models\Lead::where('phone', 'like', "%{$phone}%")->first();
+        $lead = \App\Models\Lead::get()->first(fn($l) => preg_replace('/\D/', '', $l->phone) === $phoneArr);
         if ($lead) {
             $call->update(['lead_id' => $lead->id, 'client_name' => $lead->name]);
         }

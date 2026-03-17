@@ -21,9 +21,18 @@ final class CallController extends Controller
         $query = Call::with(['client', 'lead', 'manager'])
             ->when($request->direction, fn($q) => $q->where('direction', $request->direction))
             ->when($request->status, fn($q) => $q->where('status', $request->status))
+            ->when($request->start_date, fn($q) => $q->whereDate('started_at', '>=', $request->start_date))
+            ->when($request->end_date, fn($q) => $q->whereDate('started_at', '<=', $request->end_date))
+            ->when($request->search, function($q) use ($request) {
+                $search = $request->search;
+                return $q->where(function($sq) use ($search) {
+                    $sq->where('phone', 'like', "%{$search}%")
+                       ->orWhere('client_name', 'like', "%{$search}%");
+                });
+            })
             ->latest('started_at');
 
-        return CallResource::collection($query->paginate(20));
+        return CallResource::collection($query->paginate($request->limit ?? 50));
     }
 
     public function store(Request $request): JsonResponse

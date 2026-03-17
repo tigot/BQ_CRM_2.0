@@ -25,6 +25,7 @@ final class CallResource extends JsonResource
             'notes' => $this->notes,
             'managerId' => (string) $this->manager_id,
             'managerName' => $this->whenLoaded('manager', fn() => $this->manager?->name),
+            'sipCallId' => $this->sip_call_id,
             'startedAt' => $this->started_at?->toISOString(),
             'endedAt' => $this->ended_at?->toISOString(),
         ];
