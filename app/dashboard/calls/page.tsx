@@ -54,7 +54,7 @@ export default function CallsHistoryPage() {
   const handleSync = async () => {
     try {
       setSyncing(true)
-      const res = await kcellApi.syncHistory('today')
+      const res = await kcellApi.syncHistory('this_week')
       toast.success(res.message)
       await loadCalls()
     } catch (error: any) {

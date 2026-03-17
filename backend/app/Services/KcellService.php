@@ -29,19 +29,37 @@ final class KcellService
         try {
             // Default params as per user request
             $defaultParams = [
-                'period' => 'today',
+                'period' => 'this_week',
                 'type' => 'all',
                 'limit' => 100,
             ];
 
-            $queryParams = array_merge($defaultParams, $params);
+            $queryParams = array_filter(array_merge($defaultParams, $params), fn($v) => !is_null($v) && $v !== '');
 
-            $response = Http::withHeaders([
-                'X-CRM-Key' => $this->apiKey, // Based on common VATS implementations, might need adjustment
-            ])->get("{$this->baseUrl}/history/json", $queryParams);
+            $response = Http::withoutVerifying()
+                ->withHeaders([
+                    'X-API-KEY' => $this->apiKey,
+                ])->get("{$this->baseUrl}/history/json", $queryParams);
+
+            // Log attempt (masking some key chars)
+            Log::info('Kcell API Request:', [
+                'url' => str_replace($this->apiKey, '***', (string) $response->effectiveUri()),
+                'status' => $response->status(),
+                'params' => array_keys($queryParams),
+            ]);
 
             if ($response->successful()) {
-                return $response->json();
+                $body = $response->body();
+                if ($body === 'null' || empty($body)) {
+                    return [];
+                }
+
+                $data = $response->json();
+                if (is_array($data)) {
+                    return $data;
+                }
+                
+                return [];
             }
 
             Log::error('Kcell API History Error:', [
@@ -81,9 +99,9 @@ final class KcellService
     public function updateOrCreateCall(array $data): Call
     {
         $statusMap = [
-            'success' => 'completed',
+            'success' => 'ended',
             'missed' => 'missed',
-            'noanswer' => 'no_answer',
+            'noanswer' => 'rejected',
         ];
 
         $directionMap = [
@@ -92,18 +110,18 @@ final class KcellService
         ];
 
         // Find manager by Kcell login if possible, or use current user logic
-        $manager = User::where('email', $data['user'] . '@balqaragai.vpbx.kcell.kz')
-            ->orWhere('email', $data['user'])
+        $manager = User::where('email', ($data['user'] ?? '') . '@balqaragai.vpbx.kcell.kz')
+            ->orWhere('email', $data['user'] ?? '')
             ->first();
 
         $callData = [
-            'phone' => $data['client'],
-            'direction' => $directionMap[$data['type']] ?? 'inbound',
-            'status' => $statusMap[$data['status']] ?? 'completed',
-            'duration' => (int) $data['duration'],
+            'phone' => $data['client'] ?? 'Unknown',
+            'direction' => $directionMap[$data['type'] ?? 'in'] ?? 'inbound',
+            'status' => $statusMap[$data['status'] ?? ''] ?? 'ended',
+            'duration' => (int) ($data['duration'] ?? 0),
             'recording_url' => $data['record'] ?? null,
-            'started_at' => Carbon::parse($data['start']),
-            'sip_call_id' => $data['uid'],
+            'started_at' => Carbon::parse($data['start'] ?? now()),
+            'sip_call_id' => $data['uid'] ?? null,
             'manager_id' => $manager?->id ?? 1, // Fallback to first user for system-synced calls
             'client_name' => $data['client_name'] ?? null,
         ];

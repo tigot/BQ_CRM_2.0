@@ -23,7 +23,7 @@ final class KcellController extends Controller
      */
     public function syncHistory(Request $request): JsonResponse
     {
-        $period = $request->query('period', 'today');
+        $period = $request->input('period', 'this_week');
         $history = $this->kcellService->getHistory(['period' => $period]);
 
         $syncedCount = 0;
