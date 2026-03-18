@@ -230,21 +230,30 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
 
         session.on('failed', (ev: any) => {
           setCallState('ended')
-          console.error('SIP Call Failed:', {
-            cause: ev.cause,
-            originator: ev.originator,
-            message: ev.message ? {
-              status_code: ev.message.status_code,
-              reason_phrase: ev.message.reason_phrase
-            } : 'No message'
-          })
+          const cause = ev.cause || 'Unknown Error'
+          
+          // Логируем более информативно
+          console.group('SIP Call Failed')
+          console.log('Cause:', cause)
+          console.log('Originator:', ev.originator)
+          if (ev.message) {
+            console.log('Status Code:', ev.message.status_code)
+            console.log('Reason:', ev.message.reason_phrase)
+          }
+          console.groupEnd()
           
           if (currentCallId.current) {
-            callsApi.update(currentCallId.current, { status: ev.cause === 'Rejected' ? 'rejected' : 'missed' })
+            // Если звонок был отклонен (например, 486 Busy), ставим статус rejected, иначе missed
+            const finalStatus = (cause === 'Rejected' || cause === 'Busy') ? 'rejected' : 'missed'
+            callsApi.update(currentCallId.current, { status: finalStatus })
             currentCallId.current = null
           }
           
-          toast.error(`Звонок сорвался: ${ev.cause}`)
+          // Не показываем ошибку если пользователь сам отменил или отклонил
+          const silentCauses = ['Canceled', 'Rejected', 'Terminated', 'Busy']
+          if (!silentCauses.includes(cause)) {
+            toast.error(`Звонок сорвался: ${cause}`)
+          }
         })
       })
 

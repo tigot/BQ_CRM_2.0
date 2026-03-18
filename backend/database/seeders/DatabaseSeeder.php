@@ -11,6 +11,7 @@ use App\Models\Conversation;
 use App\Models\Deal;
 use App\Models\Lead;
 use App\Models\Message;
+use App\Models\SipConfig;
 use App\Models\User;
 use App\Models\WhatsAppAccount;
 use Illuminate\Database\Seeder;
@@ -21,13 +22,32 @@ final class DatabaseSeeder extends Seeder
     public function run(): void
     {
         // ── Users ──────────────────────────────────────────────────────
-        $admin = User::create([
-            'name' => 'Администратор',
-            'email' => 'admin@crm.kz',
-            'password' => Hash::make('admin123'),
-            'role' => 'admin',
-            'phone' => '+77001234567',
-        ]);
+        $superAdmin = User::updateOrCreate(
+            ['email' => 'admin@bqcrm.kz'],
+            [
+                'name' => 'Super Admin',
+                'password' => Hash::make('Admin_12345!'),
+                'role' => 'admin',
+                'is_active' => true,
+                'sip_enabled' => true,
+                'whatsapp_enabled' => true,
+                'pipeline_enabled' => true,
+                'broadcast_enabled' => true,
+                'clients_enabled' => true,
+                'agents_enabled' => true,
+                'dashboard_enabled' => true,
+            ]
+        );
+
+        $admin = User::updateOrCreate(
+            ['email' => 'admin@crm.kz'],
+            [
+                'name' => 'Администратор',
+                'password' => Hash::make('admin123'),
+                'role' => 'admin',
+                'phone' => '+77001234567',
+            ]
+        );
 
         $manager1 = User::create([
             'name' => 'Алия Сериккызы',
@@ -51,6 +71,27 @@ final class DatabaseSeeder extends Seeder
             'password' => Hash::make('super123'),
             'role' => 'supervisor',
             'phone' => '+77001234570',
+        ]);
+
+        // ── SIP Configs ─────────────────────────────────────────────────
+        SipConfig::create([
+            'user_id' => $admin->id,
+            'server' => 'balqaragai.vpbx.kcell.kz',
+            'username' => '101', 
+            'password' => 'BqPassword123!',
+            'port' => 8089, // Стандартный WSS для Kcell/Asterisk (замените если отличается)
+            'transport' => 'wss',
+            'is_active' => true,
+        ]);
+
+        SipConfig::create([
+            'user_id' => $manager1->id,
+            'server' => 'balqaragai.vpbx.kcell.kz',
+            'username' => '102',
+            'password' => 'BqPassword123!',
+            'port' => 8089,
+            'transport' => 'wss',
+            'is_active' => true,
         ]);
 
         // ── WhatsApp Accounts ───────────────────────────────────────────

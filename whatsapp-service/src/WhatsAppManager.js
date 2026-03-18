@@ -26,12 +26,14 @@ class WhatsAppManager {
 
     console.log(`[WA] Initializing session ${accountId}`);
 
-    let executablePath;
-    try {
-      // eslint-disable-next-line global-require
-      executablePath = require('puppeteer').executablePath();
-    } catch {
-      executablePath = undefined;
+    let executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
+    if (!executablePath) {
+      try {
+        // eslint-disable-next-line global-require
+        executablePath = require('puppeteer').executablePath();
+      } catch {
+        executablePath = undefined;
+      }
     }
 
     const client = new Client({

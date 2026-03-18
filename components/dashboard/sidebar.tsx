@@ -37,6 +37,7 @@ const navigation = [
   { name: 'Рассылка', href: '/dashboard/broadcast', icon: MessageSquare },
   { name: 'Звонки', href: '/dashboard/calls', icon: Phone },
   { name: 'Телефония', href: '/dashboard/settings/sip', icon: Settings },
+  { name: 'WhatsApp', href: '/dashboard/settings/whatsapp', icon: Smartphone },
   { name: 'Сотрудники', href: '/dashboard/users', icon: UsersIcon },
 ]
 
@@ -100,6 +101,7 @@ export function Sidebar({ collapsed, onCollapse }: SidebarProps) {
             if (item.href === '/dashboard/broadcast') return user.broadcast_enabled;
             if (item.href === '/dashboard/calls') return user.sip_enabled;
             if (item.href === '/dashboard/settings/sip') return ['super_admin', 'administrator', 'admin'].includes(user.role as string);
+            if (item.href === '/dashboard/settings/whatsapp') return ['super_admin', 'administrator', 'admin'].includes(user.role as string);
             if (item.href === '/dashboard/users') return false; // Сотрудников менеджеры не видят
 
             return true;
