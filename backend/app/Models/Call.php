@@ -15,6 +15,8 @@ final class Call extends Model
         'notes', 'manager_id', 'sip_call_id', 'started_at', 'ended_at',
     ];
 
+    protected $appends = ['duration_formatted', 'recording_url_full'];
+
     protected function casts(): array
     {
         return [
@@ -39,11 +41,16 @@ final class Call extends Model
         return $this->belongsTo(User::class, 'manager_id');
     }
 
-    public function getDurationFormatted(): string
+    public function getDurationFormattedAttribute(): string
     {
         if (!$this->duration) return '00:00';
         $minutes = intdiv($this->duration, 60);
         $seconds = $this->duration % 60;
         return sprintf('%02d:%02d', $minutes, $seconds);
+    }
+
+    public function getRecordingUrlFullAttribute(): ?string
+    {
+        return $this->recording_url;
     }
 }

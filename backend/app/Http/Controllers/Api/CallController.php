@@ -69,6 +69,13 @@ final class CallController extends Controller
         }
 
         $call = Call::create($data);
+        if ($call->lead_id) {
+            $lead = \App\Models\Lead::find($call->lead_id);
+            if ($lead && $lead->status === 'new') {
+                $lead->update(['status' => 'contacted']);
+            }
+        }
+
         $call->load(['client', 'lead', 'manager']);
 
         return response()->json(new CallResource($call), 201);
@@ -111,15 +118,35 @@ final class CallController extends Controller
             'sip_call_id' => ['nullable', 'string'],
         ]);
 
-        // Найти клиента по номеру
-        $phone = preg_replace('/\D/', '', $data['phone']);
-        $client = Client::get()->first(fn($c) => preg_replace('/\D/', '', $c->phone) === $phone);
-        $lead = !$client ? Lead::get()->first(fn($l) => preg_replace('/\D/', '', $l->phone) === $phone) : null;
+        // Найти клиента или лида по номеру
+        $phoneDigits = preg_replace('/\D/', '', $data['phone']);
+        
+        $client = Client::where('phone', 'like', "%{$phoneDigits}%")
+            ->orWhere('phone', $data['phone'])
+            ->first();
+
+        $lead = null;
+        if (!$client) {
+            $lead = Lead::where('phone', 'like', "%{$phoneDigits}%")
+                ->orWhere('phone', $data['phone'])
+                ->first();
+            
+            // Если нет ни клиента, ни лида — создаем нового лида
+            if (!$lead) {
+                $lead = Lead::create([
+                    'phone' => $data['phone'],
+                    'name' => 'Новый звонок: ' . $data['phone'],
+                    'source' => 'phone',
+                    'status' => 'new',
+                    'assigned_to' => $data['manager_id']
+                ]);
+            }
+        }
 
         $call = Call::create([
             'phone' => $data['phone'],
             'client_id' => $client?->id,
-            'client_name' => $client?->name,
+            'client_name' => $client?->name ?? $lead?->name,
             'lead_id' => $lead?->id,
             'direction' => 'inbound',
             'status' => 'ringing',
@@ -127,6 +154,23 @@ final class CallController extends Controller
             'sip_call_id' => $data['sip_call_id'] ?? null,
             'started_at' => now(),
         ]);
+
+        // Авто-сделка (если это лид)
+        if ($lead) {
+            // АВТОМАТИЗАЦИЯ: Если это лид и он был 'new', ставим 'contacted'
+            if ($lead->status === 'new') {
+                $lead->update(['status' => 'contacted']);
+            }
+
+            \App\Models\Deal::firstOrCreate(
+                ['lead_id' => $lead->id, 'stage' => 'first_contact'],
+                [
+                    'title' => 'Звонок: ' . ($lead->name),
+                    'value' => 0,
+                    'assigned_to' => $data['manager_id']
+                ]
+            );
+        }
 
         $call->load(['client', 'lead', 'manager']);
 

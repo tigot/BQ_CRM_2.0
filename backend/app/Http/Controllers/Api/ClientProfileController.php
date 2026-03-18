@@ -12,6 +12,7 @@ use App\Models\Conversation;
 use App\Models\Deal;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 final class ClientProfileController extends Controller
 {
@@ -22,6 +23,7 @@ final class ClientProfileController extends Controller
         $type = $request->query('type', 'client'); // 'client' or 'lead'
 
         $entity = null;
+        Log::debug('ClientProfile: Input', ['phone' => $phone, 'id' => $id, 'type' => $type]);
 
         if ($id) {
             $entity = ($type === 'client') ? Client::find($id) : Lead::find($id);
@@ -57,6 +59,7 @@ final class ClientProfileController extends Controller
             }
         }
 
+        Log::debug('Profile: search result', ['found' => !!$entity]);
         if (!$entity) {
             return response()->json(['error' => 'Not found'], 404);
         }
@@ -64,22 +67,31 @@ final class ClientProfileController extends Controller
         $phone = $entity->phone;
         $phoneClean = preg_replace('/\D/', '', $phone);
 
+        $phoneTrimmed = ltrim($phoneClean, '78');
+        $phonePattern = '%' . $phoneTrimmed;
+
         // Aggregate history
-        $calls = Call::where('phone', 'like', "%{$phone}%")
-            ->orWhere('phone', 'like', "%{$phoneClean}%")
+        $calls = Call::where('phone', 'like', $phonePattern)
             ->with('manager')
             ->latest('started_at')
             ->get();
 
-        $conversations = Conversation::where('client_phone', 'like', "%{$phone}%")
-            ->orWhere('client_phone', 'like', "%{$phoneClean}%")
+        $conversations = Conversation::where('client_phone', 'like', $phonePattern)
             ->with(['messages' => fn($q) => $q->latest('timestamp')->limit(10)])
             ->get();
 
-        $deals = Deal::where('client_id', $type === 'client' ? $entity->id : null)
-            ->when($type === 'lead', fn($q) => $q->orWhere('lead_id', $entity->id))
+        $deals = Deal::query()
+            ->when($type === 'client' && $entity->id, fn($q) => $q->where('client_id', $entity->id))
+            ->when($type === 'lead' && $entity->id, fn($q) => $q->where('lead_id', $entity->id))
             ->latest()
             ->get();
+
+        Log::debug('ClientProfile: Results', [
+            'entity_id' => $entity->id ?? 'virtual',
+            'calls_count' => $calls->count(),
+            'conv_count' => $conversations->count(),
+            'deals_count' => $deals->count()
+        ]);
 
         return response()->json([
             'type' => $type,

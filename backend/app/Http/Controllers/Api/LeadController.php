@@ -137,10 +137,32 @@ final class LeadController extends Controller
             'tags' => $lead->tags,
         ]);
 
+        // ПЕРЕПРИВЯЗКА всей истории
+        // 1. Диалоги WhatsApp
+        \App\Models\Conversation::where('lead_id', $lead->id)
+            ->update([
+                'client_id' => $client->id,
+                'lead_id' => null
+            ]);
+
+        // 2. Звонки
+        \App\Models\Call::where('lead_id', $lead->id)
+            ->update([
+                'client_id' => $client->id,
+                'lead_id' => null
+            ]);
+
+        // 3. Сделки
+        \App\Models\Deal::where('lead_id', $lead->id)
+            ->update([
+                'client_id' => $client->id,
+                'lead_id' => null
+            ]);
+
         $lead->update(['status' => 'won']);
 
         return response()->json([
-            'message' => 'Лид конвертирован в клиента',
+            'message' => 'Лид конвертирован в клиента. Вся история (чаты, звонки, сделки) перенесена.',
             'client_id' => $client->id,
         ]);
     }

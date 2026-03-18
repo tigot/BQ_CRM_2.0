@@ -20,7 +20,7 @@ final class CallResource extends JsonResource
             'direction' => $this->direction,
             'status' => $this->status,
             'duration' => $this->duration,
-            'durationFormatted' => $this->getDurationFormatted(),
+            'durationFormatted' => $this->duration_formatted,
             'recordingUrl' => $this->recording_url,
             'notes' => $this->notes,
             'managerId' => (string) $this->manager_id,

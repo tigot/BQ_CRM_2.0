@@ -196,10 +196,10 @@ export function ClientProfileCard({ phone, id, type }: { phone?: string, id?: st
                             <span className={cn("font-bold capitalize", item.direction === 'inbound' ? "text-blue-500" : "text-indigo-500")}>
                               {item.direction === 'inbound' ? 'Входящий' : 'Исходящий'}
                             </span> 
-                            {' • '} {item.status} ({item.durationFormatted || '00:00'})
+                            {' • '} {item.status} ({item.duration_formatted || '00:00'})
                           </div>
-                          {item.recordingUrl && (
-                            <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-blue-600" onClick={() => window.open(item.recordingUrl, '_blank')}>
+                          {item.recording_url_full && (
+                            <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-blue-600" onClick={() => window.open(item.recording_url_full, '_blank')}>
                               <ExternalLink className="w-4 h-4" />
                             </Button>
                           )}

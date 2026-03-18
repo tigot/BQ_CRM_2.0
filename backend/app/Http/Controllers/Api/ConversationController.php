@@ -203,33 +203,61 @@ final class ConversationController extends Controller
             $conversation->update(['status' => 'active']);
         }
 
-        // Если диалог существует (или только что создан), но лид не привязан — создать/привязать
-        if (!$conversation->lead_id) {
-            $lead = \App\Models\Lead::updateOrCreate(
-                ['phone' => $conversation->client_phone],
-                [
-                    'name' => $conversation->client_name ?: 'Новый контакт',
-                    'source' => 'whatsapp',
-                    'status' => 'new',
-                ]
-            );
-            $conversation->update(['lead_id' => $lead->id]);
+        // Если диалог существует (или только что создан), но связи нет — найти/создать сущность
+        if (!$conversation->lead_id && !$conversation->client_id) {
+            $phoneDigits = preg_replace('/\D/', '', $conversation->client_phone);
+            
+            // 1. Проверяем, может это уже существующий КЛИЕНТ
+            $client = \App\Models\Client::where('phone', 'like', "%{$phoneDigits}%")
+                ->orWhere('phone', $conversation->client_phone)
+                ->first();
 
-            // Автоматически создаем сделку для показа в воронке продаж
+            if ($client) {
+                $conversation->update(['client_id' => $client->id]);
+            } else {
+                // 2. Ищем или создаем ЛИД
+                $lead = \App\Models\Lead::where('phone', 'like', "%{$phoneDigits}%")
+                    ->orWhere('phone', $conversation->client_phone)
+                    ->first();
+
+                if (!$lead) {
+                    $lead = \App\Models\Lead::create([
+                        'phone' => $conversation->client_phone,
+                        'name' => $conversation->client_name ?: 'Новый контакт',
+                        'source' => 'whatsapp',
+                        'status' => 'new',
+                    ]);
+                }
+                $conversation->update(['lead_id' => $lead->id]);
+            }
+
+            // 3. Автоматически создаем сделку для показа в воронке (если её нет)
             \App\Models\Deal::firstOrCreate(
-                ['lead_id' => $lead->id],
                 [
-                    'title' => 'Диалог WhatsApp: ' . $lead->name,
-                    'stage' => 'first_contact',
+                    'lead_id' => $conversation->lead_id,
+                    'client_id' => $conversation->client_id,
+                    'stage' => 'first_contact'
+                ],
+                [
+                    'title' => 'Диалог WhatsApp: ' . ($conversation->client_name ?: $conversation->client_phone),
                     'value' => 0,
                     'assigned_to' => 1 // Администратор по умолчанию
                 ]
             );
 
-            Log::info('[Lead & Deal Auto-Create] Привязан к диалогу', [
-                'lead_id' => $lead->id,
+            Log::info('[Entity Auto-Link] Привязка к диалогу', [
+                'lead_id' => $conversation->lead_id,
+                'client_id' => $conversation->client_id,
                 'conversation_id' => $conversation->id,
             ]);
+        }
+
+        // 4. АВТОМАТИЗАЦИЯ СТАТУСА: Если это лид и он был 'new', ставим 'contacted'
+        if ($conversation->lead_id) {
+            $lead = $conversation->lead()->first();
+            if ($lead && $lead->status === 'new') {
+                $lead->update(['status' => 'contacted']);
+            }
         }
 
         // Умное динамическое распределение агента

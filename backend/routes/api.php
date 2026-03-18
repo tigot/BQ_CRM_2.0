@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\SipConfigController;
 use App\Http\Controllers\Api\KcellController;
+use App\Http\Controllers\Api\BroadcastController;
 
 /*
 |--------------------------------------------------------------------------
@@ -95,5 +96,10 @@ Route::prefix('v1')->group(function () {
         // Kcell VATS Sync
         Route::post('kcell/sync-history', [KcellController::class, 'syncHistory']);
         Route::post('kcell/sync-call', [KcellController::class, 'syncCall']);
+
+        // Broadcasts
+        Route::apiResource('broadcasts', BroadcastController::class);
+        Route::post('broadcasts/{broadcast}/start', [BroadcastController::class, 'start']);
+        Route::post('broadcasts/{broadcast}/pause', [BroadcastController::class, 'pause']);
     });
 });

@@ -338,3 +338,27 @@ export const kcell = {
     }),
 }
 
+// ── Broadcasts ─────────────────────────────────────────────────────────────
+
+export const broadcasts = {
+  list: () =>
+    apiFetch<{ data: import('./types').Broadcast[] }>('/broadcasts'),
+
+  get: (id: string) =>
+    apiFetch<{ data: import('./types').Broadcast }>(`/broadcasts/${id}`),
+
+  create: (data: any) =>
+    apiFetch<{ data: import('./types').Broadcast }>('/broadcasts', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  start: (id: string) =>
+    apiFetch<{ message: string; status: string }>(`/broadcasts/${id}/start`, { method: 'POST' }),
+
+  pause: (id: string) =>
+    apiFetch<{ message: string; status: string }>(`/broadcasts/${id}/pause`, { method: 'POST' }),
+
+  delete: (id: string) =>
+    apiFetch(`/broadcasts/${id}`, { method: 'DELETE' }),
+}

@@ -13,6 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
         apiPrefix: 'api',
     )
+    ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
+        $schedule->command('kcell:sync')->everyFifteenMinutes();
+    })
     ->withMiddleware(function (Middleware $middleware): void {
         // Исключить все API роуты из CSRF (токен авторизация через Sanctum)
         $middleware->validateCsrfTokens(except: [

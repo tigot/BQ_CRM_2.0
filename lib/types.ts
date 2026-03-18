@@ -235,3 +235,37 @@ export interface DashboardStats {
   aiHandledChats: number
   callsToday: number
 }
+
+// Broadcast Types
+export type BroadcastStatus = 'draft' | 'processing' | 'completed' | 'paused'
+
+export interface Broadcast {
+  id: string
+  name: string
+  message: string
+  minInterval: number
+  maxInterval: number
+  status: BroadcastStatus
+  whatsappAccountId: string
+  whatsappAccount?: WhatsAppAccount
+  recipients?: BroadcastRecipient[]
+  stats: {
+    total: number
+    sent: number
+    failed: number
+    pending: number
+    replies: number
+    progress: number
+  }
+  createdAt: string
+  updatedAt: string
+}
+
+export interface BroadcastRecipient {
+  id: string
+  broadcastId: string
+  phone: string
+  status: 'pending' | 'sent' | 'failed'
+  sentAt?: string
+  error?: string
+}

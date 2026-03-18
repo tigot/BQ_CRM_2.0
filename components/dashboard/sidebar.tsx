@@ -34,6 +34,7 @@ const navigation = [
   { name: 'Воронка', href: '/dashboard/pipeline', icon: Kanban },
   { name: 'Чаты', href: '/dashboard/chat', icon: MessageSquare },
   { name: 'AI агенты', href: '/dashboard/agents', icon: Bot },
+  { name: 'Рассылка', href: '/dashboard/broadcast', icon: MessageSquare },
   { name: 'WhatsApp', href: '/dashboard/whatsapp', icon: Smartphone },
   { name: 'Звонки', href: '/dashboard/calls', icon: Phone },
   { name: 'Телефония', href: '/dashboard/settings/sip', icon: Settings },

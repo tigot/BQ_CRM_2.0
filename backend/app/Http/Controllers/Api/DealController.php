@@ -85,6 +85,33 @@ final class DealController extends Controller
 
         $deal->update($data);
 
+        // АВТОМАТИЗАЦИЯ: Если сделка выиграна (closed_won), Лид автоматически становится Клиентом
+        if ($data['stage'] === 'closed_won' && $deal->lead_id && !$deal->client_id) {
+            $lead = $deal->lead;
+            if ($lead) {
+                // Создаем клиента
+                $client = Client::create([
+                    'name' => $lead->name,
+                    'phone' => $lead->phone,
+                    'email' => $lead->email,
+                    'company' => $lead->company,
+                    'lead_id' => $lead->id,
+                    'assigned_to' => $lead->assigned_to,
+                    'tags' => $lead->tags,
+                ]);
+
+                // Перепривязываем историю
+                \App\Models\Conversation::where('lead_id', $lead->id)->update(['client_id' => $client->id, 'lead_id' => null]);
+                \App\Models\Call::where('lead_id', $lead->id)->update(['client_id' => $client->id, 'lead_id' => null]);
+                \App\Models\Deal::where('lead_id', $lead->id)->update(['client_id' => $client->id, 'lead_id' => null]);
+
+                $lead->update(['status' => 'won']);
+                
+                // Перезагружаем сделку, чтобы она видела нового клиента
+                $deal->refresh();
+            }
+        }
+
         if ($deal->client) {
             $deal->client->recalculateTotals();
         }
