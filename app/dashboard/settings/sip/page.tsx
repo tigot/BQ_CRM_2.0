@@ -9,11 +9,15 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { sip as sipApi } from '@/lib/api'
 import { toast } from 'sonner'
-import { Phone, Server, User, Lock, Activity, ShieldCheck } from 'lucide-react'
+import { Phone, Server, User as UserIcon, Lock, Activity, ShieldCheck } from 'lucide-react'
 import { useSip } from '@/components/sip/sip-provider'
+import { useAuth } from '@/lib/auth-context'
+import { useRouter } from 'next/navigation'
 
 export default function SipSettingsPage() {
   const { status: sipStatus } = useSip()
+  const { user } = useAuth()
+  const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [config, setConfig] = useState({
@@ -26,8 +30,14 @@ export default function SipSettingsPage() {
   })
 
   useEffect(() => {
+    if (!user) return
+    const isAdmin = ['super_admin', 'administrator', 'admin'].includes(user.role as string)
+    if (!isAdmin) {
+      router.push('/dashboard')
+      return
+    }
     loadConfig()
-  }, [])
+  }, [user])
 
   const loadConfig = async () => {
     try {
@@ -158,7 +168,7 @@ export default function SipSettingsPage() {
               <div className="space-y-2">
                 <Label htmlFor="username">Логин (SIP ID)</Label>
                 <div className="relative">
-                  <User className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <UserIcon className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                   <Input 
                     id="username" 
                     className="pl-9"

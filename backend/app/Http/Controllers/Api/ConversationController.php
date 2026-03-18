@@ -15,12 +15,19 @@ use App\Jobs\ProcessAIResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
 final class ConversationController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('whatsapp.view');
+        $user = $request->user();
+        if (!$user->hasRole(['super_admin', 'administrator']) && !$user->whatsapp_enabled) {
+            abort(403, 'Доступ к WhatsApp отключен администратором');
+        }
+
         $query = Conversation::with(['whatsappAccount', 'client', 'lead', 'currentAgent', 'assignedManager'])
             ->when($request->status, fn($q) => $q->where('status', $request->status))
             ->when($request->handled_by, fn($q) => $q->where('handled_by', $request->handled_by))
@@ -32,6 +39,10 @@ final class ConversationController extends Controller
 
     public function show(Conversation $conversation): ConversationResource
     {
+        Gate::authorize('whatsapp.view');
+        if (!request()->user()->hasRole(['super_admin', 'administrator']) && !request()->user()->whatsapp_enabled) {
+            abort(403, 'Доступ к WhatsApp отключен администратором');
+        }
         $conversation->load(['whatsappAccount', 'client', 'lead', 'currentAgent', 'assignedManager']);
         return new ConversationResource($conversation);
     }
@@ -48,11 +59,21 @@ final class ConversationController extends Controller
 
     public function sendMessage(Request $request, Conversation $conversation): JsonResponse
     {
+        Log::info('[Chat] sendMessage started', [
+            'conversation_id' => $conversation->id,
+            'user_id' => $request->user()?->id,
+            'content_length' => strlen($request->content ?? '')
+        ]);
+
+        Gate::authorize('whatsapp.edit');
+        $user = $request->user();
+        if (!$user->hasRole(['super_admin', 'administrator']) && !$user->whatsapp_enabled) {
+            abort(403, 'Доступ к WhatsApp отключен администратором');
+        }
+
         $data = $request->validate([
             'content' => ['required', 'string'],
         ]);
-
-        $user = $request->user();
 
         // Создать сообщение в БД
         $message = Message::create([
@@ -65,6 +86,8 @@ final class ConversationController extends Controller
             'status' => 'sent',
             'timestamp' => now(),
         ]);
+
+        Log::info('[Chat] Message created in DB', ['message_id' => $message->id]);
 
         // Обновить последнее сообщение
         $conversation->updateLastMessage($data['content']);

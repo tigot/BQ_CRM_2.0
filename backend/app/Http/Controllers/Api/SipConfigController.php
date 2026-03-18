@@ -13,10 +13,28 @@ final class SipConfigController extends Controller
 {
     public function show(Request $request): JsonResponse
     {
-        $config = $request->user()->sipConfig;
+        $user = $request->user();
+        
+        // Super Admin и Administrator всегда имеют доступ
+        if (!$user->hasRole(['super_admin', 'administrator']) && !$user->sip_enabled) {
+            return response()->json(['data' => null, 'message' => 'SIP звонки отключены администратором'], 403);
+        }
+
+        $config = $user->sipConfig;
 
         if (!$config) {
-            return response()->json(['data' => null]);
+            return response()->json([
+                'data' => [
+                    'id' => '',
+                    'userId' => (string) $user->id,
+                    'server' => '',
+                    'username' => '',
+                    'password' => '',
+                    'port' => 5060,
+                    'transport' => 'ws',
+                    'isActive' => false,
+                ]
+            ]);
         }
 
         return response()->json([
@@ -35,6 +53,11 @@ final class SipConfigController extends Controller
 
     public function update(Request $request): JsonResponse
     {
+        // Только Super Admin может изменять настройки телефонии
+        if (!$request->user()->hasRole('super_admin')) {
+            abort(403, 'Только Super Admin может изменять настройки телефонии');
+        }
+
         $data = $request->validate([
             'server' => ['required', 'string'],
             'username' => ['required', 'string'],

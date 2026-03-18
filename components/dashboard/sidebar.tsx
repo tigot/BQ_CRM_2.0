@@ -9,7 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   LayoutDashboard,
-  Users,
+  Users as UsersIcon,
   UserPlus,
   Kanban,
   MessageSquare,
@@ -30,14 +30,14 @@ interface SidebarProps {
 const navigation = [
   { name: 'Дашборд', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Лиды', href: '/dashboard/leads', icon: UserPlus },
-  { name: 'Клиенты', href: '/dashboard/clients', icon: Users },
+  { name: 'Клиенты', href: '/dashboard/clients', icon: UsersIcon },
   { name: 'Воронка', href: '/dashboard/pipeline', icon: Kanban },
   { name: 'Чаты', href: '/dashboard/chat', icon: MessageSquare },
   { name: 'AI агенты', href: '/dashboard/agents', icon: Bot },
   { name: 'Рассылка', href: '/dashboard/broadcast', icon: MessageSquare },
-  { name: 'WhatsApp', href: '/dashboard/whatsapp', icon: Smartphone },
   { name: 'Звонки', href: '/dashboard/calls', icon: Phone },
   { name: 'Телефония', href: '/dashboard/settings/sip', icon: Settings },
+  { name: 'Сотрудники', href: '/dashboard/users', icon: UsersIcon },
 ]
 
 export function Sidebar({ collapsed, onCollapse }: SidebarProps) {
@@ -84,7 +84,26 @@ export function Sidebar({ collapsed, onCollapse }: SidebarProps) {
       {/* Navigation */}
       <ScrollArea className="flex-1 py-4">
         <nav className="px-2 space-y-1">
-          {navigation.map((item) => {
+          {navigation.filter(item => {
+            if (!user) return false;
+            // Super Admin и Admin видят всё в меню
+            const isAdmin = ['super_admin', 'administrator', 'admin'].includes(user.role);
+            if (isAdmin) return true;
+
+            // Для менеджеров проверяем индивидуальные флаги
+            if (item.href === '/dashboard' || item.href === '/dashboard/') return user.dashboard_enabled;
+            if (item.href === '/dashboard/leads') return user.pipeline_enabled;
+            if (item.href === '/dashboard/clients') return user.clients_enabled;
+            if (item.href === '/dashboard/pipeline') return user.pipeline_enabled;
+            if (item.href === '/dashboard/chat') return user.whatsapp_enabled;
+            if (item.href === '/dashboard/agents') return user.agents_enabled;
+            if (item.href === '/dashboard/broadcast') return user.broadcast_enabled;
+            if (item.href === '/dashboard/calls') return user.sip_enabled;
+            if (item.href === '/dashboard/settings/sip') return ['super_admin', 'administrator', 'admin'].includes(user.role as string);
+            if (item.href === '/dashboard/users') return false; // Сотрудников менеджеры не видят
+
+            return true;
+          }).map((item) => {
             const isActive = pathname === item.href || pathname.startsWith(item.href + '/')
             return (
               <Link

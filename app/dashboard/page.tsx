@@ -9,6 +9,8 @@ import { ConversationPreview } from '@/components/dashboard/conversation-preview
 import { dashboard, deals as dealsApi, conversations as conversationsApi } from '@/lib/api'
 import type { DashboardStats, Activity, Deal, Conversation } from '@/lib/types'
 import { Loader2 } from 'lucide-react'
+import { useAuth } from '@/lib/auth-context'
+import { useRouter } from 'next/navigation'
 
 export default function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null)
@@ -16,8 +18,23 @@ export default function DashboardPage() {
   const [recentDeals, setRecentDeals] = useState<Deal[]>([])
   const [recentConversations, setRecentConversations] = useState<Conversation[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const { user } = useAuth()
+  const router = useRouter()
 
   useEffect(() => {
+    // Если пользователь еще не загружен или уже есть ошибка — ничего не делаем
+    if (!user) return
+
+    // Если дашборд отключен — редирект на первый доступный раздел
+    const isAdmin = user.role === 'super_admin' || user.role === 'administrator' || user.role === 'admin'
+    if (!isAdmin && !user.dashboard_enabled) {
+      if (user.whatsapp_enabled) router.push('/dashboard/chat')
+      else if (user.pipeline_enabled) router.push('/dashboard/pipeline')
+      else if (user.clients_enabled) router.push('/dashboard/clients')
+      else if (user.broadcast_enabled) router.push('/dashboard/broadcast')
+      return
+    }
+
     const fetchData = async () => {
       try {
         setIsLoading(true)

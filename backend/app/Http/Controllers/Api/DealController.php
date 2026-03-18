@@ -11,11 +11,17 @@ use App\Models\Client;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 final class DealController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('deals.view');
+        if (!$request->user()->hasRole(['super_admin', 'administrator']) && !$request->user()->pipeline_enabled) {
+            abort(403, 'Доступ к воронке отключен администратором');
+        }
+
         $query = Deal::with(['assignedUser', 'client', 'lead', 'notes.author'])
             ->when($request->stage, fn($q) => $q->byStage($request->stage))
             ->when($request->assigned_to, fn($q) => $q->where('assigned_to', $request->assigned_to))
@@ -26,6 +32,11 @@ final class DealController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        Gate::authorize('deals.create');
+        if (!$request->user()->hasRole(['super_admin', 'administrator']) && !$request->user()->pipeline_enabled) {
+            abort(403, 'Доступ к воронке отключен администратором');
+        }
+
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
             'value' => ['required', 'numeric', 'min:0'],

@@ -10,11 +10,16 @@ use App\Models\Client;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 final class ClientController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('clients.view');
+        if (!$request->user()->hasRole(['super_admin', 'administrator']) && !$request->user()->clients_enabled) {
+            abort(403, 'Доступ к базе клиентов отключен администратором');
+        }
         $query = Client::with(['assignedUser', 'notes.author'])
             ->when($request->assigned_to, fn($q) => $q->where('assigned_to', $request->assigned_to))
             ->when($request->search, function ($q) use ($request) {
@@ -32,6 +37,10 @@ final class ClientController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        Gate::authorize('clients.create');
+        if (!$request->user()->hasRole(['super_admin', 'administrator']) && !$request->user()->clients_enabled) {
+            abort(403, 'Доступ к базе клиентов отключен администратором');
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string'],
@@ -87,15 +96,18 @@ final class ClientController extends Controller
             'author_id' => $request->user()->id,
         ]);
 
-        /** @var \App\Models\User $author */
+        if (!$note) {
+            return response()->json(['message' => 'Failed to create note'], 500);
+        }
+
         $author = \App\Models\User::find($note->author_id);
 
         return response()->json([
             'id' => (string) $note->id,
             'content' => $note->content,
             'authorId' => (string) $note->author_id,
-            'authorName' => $author?->name ?? '',
-            'createdAt' => $note->created_at->toISOString(),
+            'authorName' => $author instanceof \App\Models\User ? $author->name : 'Система',
+            'createdAt' => $note->created_at ? $note->created_at->toISOString() : now()->toISOString(),
         ], 201);
     }
 }

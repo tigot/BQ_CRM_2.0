@@ -15,6 +15,7 @@ import {
 import { Plus, Loader2 } from 'lucide-react'
 import { leads as api } from '@/lib/api'
 import type { Lead } from '@/lib/types'
+import { useAuth } from '@/lib/auth-context'
 import { toast } from 'sonner'
 
 export default function LeadsPage() {
@@ -22,6 +23,9 @@ export default function LeadsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingLead, setEditingLead] = useState<Lead | null>(null)
+  
+  const { user } = useAuth()
+  const canDelete = user?.role === 'super_admin' || user?.role === 'administrator'
 
   const fetchLeads = async () => {
     try {
@@ -120,6 +124,7 @@ export default function LeadsPage() {
             leads={leads}
             onEdit={handleEditLead}
             onDelete={handleDeleteLead}
+            canDelete={canDelete}
           />
         )}
       </div>

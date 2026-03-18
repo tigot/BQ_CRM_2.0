@@ -12,11 +12,16 @@ use App\Models\Note;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 final class LeadController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('leads.view');
+        if (!$request->user()->hasRole(['super_admin', 'administrator']) && !$request->user()->pipeline_enabled) {
+            abort(403, 'Доступ к лидам отключен администратором');
+        }
         $query = Lead::with(['assignedUser', 'notes.author'])
             ->when($request->status, fn($q) => $q->byStatus($request->status))
             ->when($request->source, fn($q) => $q->bySource($request->source))
@@ -37,6 +42,10 @@ final class LeadController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        Gate::authorize('leads.create');
+        if (!$request->user()->hasRole(['super_admin', 'administrator']) && !$request->user()->pipeline_enabled) {
+            abort(403, 'Доступ к лидам отключен администратором');
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'phone' => ['required', 'string'],
@@ -57,12 +66,14 @@ final class LeadController extends Controller
 
     public function show(Lead $lead): LeadResource
     {
+        \Illuminate\Support\Facades\Gate::authorize('leads.view');
         $lead->load(['assignedUser', 'notes.author', 'deals', 'conversations']);
         return new LeadResource($lead);
     }
 
     public function update(Request $request, Lead $lead): LeadResource
     {
+        \Illuminate\Support\Facades\Gate::authorize('leads.edit');
         $data = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
             'phone' => ['sometimes', 'string'],
@@ -83,6 +94,7 @@ final class LeadController extends Controller
 
     public function destroy(Lead $lead): JsonResponse
     {
+        \Illuminate\Support\Facades\Gate::authorize('leads.delete');
         $lead->delete();
         return response()->json(['message' => 'Лид удалён']);
     }

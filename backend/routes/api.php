@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\SipConfigController;
 use App\Http\Controllers\Api\KcellController;
 use App\Http\Controllers\Api\BroadcastController;
+use App\Http\Controllers\Api\UserController;
 
 /*
 |--------------------------------------------------------------------------
@@ -101,5 +102,12 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('broadcasts', BroadcastController::class);
         Route::post('broadcasts/{broadcast}/start', [BroadcastController::class, 'start']);
         Route::post('broadcasts/{broadcast}/pause', [BroadcastController::class, 'pause']);
+
+        // Users & Roles
+        Route::get('users', [UserController::class, 'index']);
+        Route::post('users', [UserController::class, 'store']);
+        Route::put('users/{user}', [UserController::class, 'update']);
+        Route::put('users/{user}/toggle-block', [UserController::class, 'toggleBlock']);
+        Route::get('roles', [UserController::class, 'getRoles']);
     });
 });

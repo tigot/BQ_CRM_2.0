@@ -44,6 +44,7 @@ interface LeadsTableProps {
   leads: Lead[]
   onEdit: (lead: Lead) => void
   onDelete: (id: string) => void
+  canDelete?: boolean
 }
 
 const statusLabels: Record<string, string> = {
@@ -74,7 +75,7 @@ const sourceLabels: Record<string, string> = {
   other: 'Другое',
 }
 
-export function LeadsTable({ leads, onEdit, onDelete }: LeadsTableProps) {
+export function LeadsTable({ leads, onEdit, onDelete, canDelete = false }: LeadsTableProps) {
   const { makeCall } = useSip()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -250,14 +251,18 @@ export function LeadsTable({ leads, onEdit, onDelete }: LeadsTableProps) {
                             <Phone className="w-4 h-4 mr-2" />
                             Позвонить
                           </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            className="text-destructive focus:text-destructive"
-                            onClick={() => onDelete(lead.id)}
-                          >
-                            <Trash2 className="w-4 h-4 mr-2" />
-                            Удалить
-                          </DropdownMenuItem>
+                          {canDelete && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => onDelete(lead.id)}
+                              >
+                                <Trash2 className="w-4 h-4 mr-2" />
+                                Удалить
+                              </DropdownMenuItem>
+                            </>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>

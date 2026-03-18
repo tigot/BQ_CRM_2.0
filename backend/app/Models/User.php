@@ -11,9 +11,11 @@ use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+use Spatie\Permission\Traits\HasRoles;
+
 final class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable, HasRoles;
 
     protected $fillable = [
         'name',
@@ -23,6 +25,13 @@ final class User extends Authenticatable
         'avatar',
         'phone',
         'is_active',
+        'sip_enabled',
+        'whatsapp_enabled',
+        'pipeline_enabled',
+        'broadcast_enabled',
+        'clients_enabled',
+        'agents_enabled',
+        'dashboard_enabled',
     ];
 
     protected $hidden = [
@@ -36,6 +45,13 @@ final class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'sip_enabled' => 'boolean',
+            'whatsapp_enabled' => 'boolean',
+            'pipeline_enabled' => 'boolean',
+            'broadcast_enabled' => 'boolean',
+            'clients_enabled' => 'boolean',
+            'agents_enabled' => 'boolean',
+            'dashboard_enabled' => 'boolean',
         ];
     }
 

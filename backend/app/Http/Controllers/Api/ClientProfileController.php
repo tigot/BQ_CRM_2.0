@@ -28,21 +28,33 @@ final class ClientProfileController extends Controller
         if ($id) {
             $entity = ($type === 'client') ? Client::find($id) : Lead::find($id);
         } elseif ($phone) {
-            $phoneArr = preg_replace('/\D/', '', $phone);
-            // Try client first
-            $entity = Client::get()->first(fn($c) => preg_replace('/\D/', '', $c->phone) === $phoneArr);
-            if (!$entity) {
-                $entity = Lead::get()->first(fn($l) => preg_replace('/\D/', '', $l->phone) === $phoneArr);
-                $type = 'lead';
-            } else {
-                $type = 'client';
+            // Normalize phone: get last 10 digits for robust matching
+            $phoneDigits = preg_replace('/\D/', '', $phone);
+            $last10 = substr($phoneDigits, -10);
+            
+            if (strlen($last10) >= 9) {
+                $pattern = '%' . $last10;
+                
+                // Try clients
+                $entity = Client::where('phone', 'like', $pattern)->first();
+                if ($entity) {
+                    $type = 'client';
+                } else {
+                    // Try leads
+                    $entity = Lead::where('phone', 'like', $pattern)->first();
+                    if ($entity) {
+                        $type = 'lead';
+                    }
+                }
             }
         }
 
-        if (!$entity) {
-            // Try searching in conversations as a last resort
-            $phoneArr = preg_replace('/\D/', '', $phone);
-            $conv = Conversation::get()->first(fn($c) => preg_replace('/\D/', '', $c->client_phone) === $phoneArr);
+        if (!$entity && $phone) {
+            $phoneDigits = preg_replace('/\D/', '', $phone);
+            $last10 = substr($phoneDigits, -10);
+            $pattern = '%' . $last10;
+            
+            $conv = Conversation::where('client_phone', 'like', $pattern)->first();
             
             if ($conv) {
                 $type = 'lead';
@@ -96,7 +108,7 @@ final class ClientProfileController extends Controller
         return response()->json([
             'type' => $type,
             'info' => $entity,
-            'calls' => $calls,
+            'calls' => \App\Http\Resources\CallResource::collection($calls),
             'conversations' => $conversations,
             'deals' => $deals,
             'stats' => [

@@ -5,8 +5,61 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
 import { Sidebar } from '@/components/dashboard/sidebar'
 import { CallPopup } from '@/components/calls/call-popup'
-import { SipProvider } from '@/components/sip/sip-provider'
+import { SipProvider, useSip } from '@/components/sip/sip-provider'
 import { Spinner } from '@/components/ui/spinner'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { User as UserIcon, Phone as PhoneIcon } from 'lucide-react'
+import { Dialer } from '@/components/sip/dialer'
+import { Button } from '@/components/ui/button'
+import { ClientProfileCard } from '@/components/dashboard/client_profile_card'
+
+function DashboardContent({ children }: { children: React.ReactNode }) {
+  const { isProfileOpen, profilePhone, closeProfile, callState } = useSip()
+  const [isDialerOpen, setIsDialerOpen] = useState(false)
+
+  return (
+    <>
+      <main className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+        {children}
+      </main>
+      <CallPopup />
+      
+      {/* Dialer Overlay */}
+      {isDialerOpen && (
+        <div className="fixed bottom-24 right-6 z-50">
+          <Dialer onClose={() => setIsDialerOpen(false)} />
+        </div>
+      )}
+
+      {/* Floating Dial Button */}
+      {!isDialerOpen && callState === 'idle' && (
+        <Button
+          onClick={() => setIsDialerOpen(true)}
+          className="fixed bottom-6 right-6 w-14 h-14 rounded-full shadow-2xl bg-primary hover:bg-emerald-600 animate-in fade-in zoom-in duration-300 z-40 p-0"
+        >
+          <div className="relative">
+            <PhoneIcon className="w-6 h-6 text-white fill-current" />
+            <div className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-white rounded-full animate-ping" />
+          </div>
+        </Button>
+      )}
+      
+      <Sheet open={isProfileOpen} onOpenChange={(open) => !open && closeProfile()}>
+        <SheetContent className="p-0 sm:max-w-[500px] flex flex-col h-full border-l-0 shadow-2xl">
+          <SheetHeader className="p-4 border-b bg-white/80 backdrop-blur-md sticky top-0 z-10">
+            <SheetTitle className="flex items-center gap-2 text-primary">
+              <UserIcon className="w-5 h-5 text-primary" />
+              Карточка контакта
+            </SheetTitle>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto bg-slate-50">
+            {profilePhone && <ClientProfileCard phone={profilePhone} />}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
+  )
+}
 
 export default function DashboardLayout({
   children,
@@ -39,10 +92,9 @@ export default function DashboardLayout({
     <div className="flex h-screen w-full overflow-hidden bg-background">
       <Sidebar collapsed={sidebarCollapsed} onCollapse={setSidebarCollapsed} />
       <SipProvider>
-        <main className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+        <DashboardContent>
           {children}
-        </main>
-        <CallPopup />
+        </DashboardContent>
       </SipProvider>
     </div>
   )

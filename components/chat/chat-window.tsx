@@ -157,7 +157,7 @@ export function ChatWindow({
               <div
                 className={cn(
                   'absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center border-2 border-card',
-                  conversation.handledBy === 'ai' ? 'bg-primary' : 'bg-blue-500'
+                  conversation.handledBy === 'ai' ? 'bg-primary' : 'bg-emerald-500'
                 )}
               >
                 {conversation.handledBy === 'ai' ? (

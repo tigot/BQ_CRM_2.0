@@ -22,7 +22,7 @@ export function removeToken(): void {
 
 // ── Base fetch ─────────────────────────────────────────────────────────────
 
-async function apiFetch<T>(
+export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
@@ -361,4 +361,29 @@ export const broadcasts = {
 
   delete: (id: string) =>
     apiFetch(`/broadcasts/${id}`, { method: 'DELETE' }),
+}
+
+// ── Users & Roles ──────────────────────────────────────────────────────────
+
+export const usersArr = {
+  list: () =>
+    apiFetch<{ data: import('./types').User[] }>('/users'),
+
+  create: (data: any) =>
+    apiFetch<{ data: import('./types').User }>('/users', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: any) =>
+    apiFetch<{ data: import('./types').User }>(`/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  toggleBlock: (id: string) =>
+    apiFetch<{ message: string }>(`/users/${id}/toggle-block`, { method: 'PUT' }),
+
+  roles: () =>
+    apiFetch<{ data: { id: number; name: string }[] }>('/roles'),
 }

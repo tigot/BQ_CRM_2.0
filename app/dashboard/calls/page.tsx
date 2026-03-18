@@ -119,6 +119,7 @@ export default function CallsHistoryPage() {
                   <TableHead>Номер телефона / Имя</TableHead>
                   <TableHead>Длительность</TableHead>
                   <TableHead>Статус</TableHead>
+                  <TableHead>Заметка</TableHead>
                   <TableHead>Менеджер</TableHead>
                   <TableHead className="text-right">Действия</TableHead>
                 </TableRow>
@@ -169,6 +170,11 @@ export default function CallsHistoryPage() {
                       </TableCell>
                       <TableCell>
                         {getStatusBadge(call.status)}
+                      </TableCell>
+                      <TableCell className="max-w-[200px]">
+                        <p className="text-xs text-muted-foreground truncate" title={call.notes || ''}>
+                          {call.notes || '—'}
+                        </p>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">

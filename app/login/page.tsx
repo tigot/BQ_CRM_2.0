@@ -23,11 +23,26 @@ export default function LoginPage() {
     setError('')
     setIsLoading(true)
 
-    const success = await login(email, password)
+    const user = await login(email, password)
 
-    if (success) {
+    if (user) {
       toast.success('Добро пожаловать!')
-      router.push('/dashboard')
+      
+      const isAdmin = user.role === 'super_admin' || user.role === 'administrator' || user.role === 'admin'
+      
+      if (isAdmin || user.dashboard_enabled) {
+        router.push('/dashboard')
+      } else if (user.whatsapp_enabled) {
+        router.push('/dashboard/chat')
+      } else if (user.pipeline_enabled) {
+        router.push('/dashboard/pipeline')
+      } else if (user.clients_enabled) {
+        router.push('/dashboard/clients')
+      } else if (user.broadcast_enabled) {
+        router.push('/dashboard/broadcast')
+      } else {
+        router.push('/dashboard/profile') // Профиль должен быть доступен всем
+      }
     } else {
       setError('Неверный email или пароль')
       toast.error('Ошибка входа')

@@ -11,16 +11,25 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use OpenAI\Laravel\Facades\OpenAI;
+use Illuminate\Support\Facades\Gate;
 
 final class AIAgentController extends Controller
 {
     public function index(): AnonymousResourceCollection
     {
+        Gate::authorize('ai_agents.view');
+        if (!request()->user()->hasRole(['super_admin', 'administrator']) && !request()->user()->agents_enabled) {
+            abort(403, 'Доступ к AI агентам отключен администратором');
+        }
         return AIAgentResource::collection(AIAgent::all());
     }
 
     public function store(Request $request): JsonResponse
     {
+        Gate::authorize('ai_agents.create');
+        if (!$request->user()->hasRole(['super_admin', 'administrator']) && !$request->user()->agents_enabled) {
+            abort(403, 'Доступ к AI агентам отключен администратором');
+        }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
@@ -41,6 +50,10 @@ final class AIAgentController extends Controller
 
     public function show(AIAgent $agent): AIAgentResource
     {
+        Gate::authorize('ai_agents.view');
+        if (!request()->user()->hasRole(['super_admin', 'administrator']) && !request()->user()->agents_enabled) {
+            abort(403, 'Доступ к AI агентам отключен администратором');
+        }
         return new AIAgentResource($agent);
     }
 

@@ -1,14 +1,21 @@
-// User & Auth Types
-export type UserRole = 'admin' | 'manager' | 'supervisor'
+export type UserRole = 'super_admin' | 'administrator' | 'admin' | 'manager' | 'supervisor'
 
 export interface User {
   id: string
   email: string
-  password: string
+  password?: string
   name: string
   role: UserRole
   avatar?: string
   phone?: string
+  is_active: boolean
+  sip_enabled: boolean
+  whatsapp_enabled: boolean
+  pipeline_enabled: boolean
+  broadcast_enabled: boolean
+  clients_enabled: boolean
+  agents_enabled: boolean
+  dashboard_enabled: boolean
   createdAt: string
 }
 
@@ -109,7 +116,7 @@ export interface Message {
   agentId?: string
   agentName?: string
   timestamp: string
-  status: 'sent' | 'delivered' | 'read'
+  status: 'sent' | 'delivered' | 'read' | 'failed'
   mediaUrl?: string
   mediaType?: 'image' | 'video' | 'audio' | 'document'
 }
@@ -176,6 +183,7 @@ export interface Call {
   phone: string
   clientId?: string
   clientName?: string
+  leadId?: string
   direction: CallDirection
   status: CallStatus
   duration?: number

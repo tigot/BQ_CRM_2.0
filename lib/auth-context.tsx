@@ -7,7 +7,7 @@ import { auth, getToken, setToken, removeToken } from './api'
 interface AuthContextType {
   user: Omit<User, 'password'> | null
   isLoading: boolean
-  login: (email: string, password: string) => Promise<boolean>
+  login: (email: string, password: string) => Promise<Omit<User, 'password'> | null>
   logout: () => void
   hasRole: (roles: UserRole[]) => boolean
 }
@@ -35,17 +35,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false)
   }, [])
 
-  const login = useCallback(async (email: string, password: string): Promise<boolean> => {
+  const login = useCallback(async (email: string, password: string): Promise<Omit<User, 'password'> | null> => {
     try {
       const data = await auth.login(email, password)
       setToken(data.token)
       const userData = data.user as Omit<User, 'password'>
       setUser(userData)
       localStorage.setItem(USER_KEY, JSON.stringify(userData))
-      return true
+      return userData
     } catch (e) {
       console.error('Login failed:', e)
-      return false
+      return null
     }
   }, [])
 

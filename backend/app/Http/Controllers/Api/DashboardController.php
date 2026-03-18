@@ -18,6 +18,7 @@ final class DashboardController extends Controller
 {
     public function stats(): JsonResponse
     {
+        \Illuminate\Support\Facades\Gate::authorize('dashboard.view');
         $now = now();
         $startOfMonth = $now->copy()->startOfMonth();
         $startOfDay = $now->copy()->startOfDay();
@@ -55,6 +56,7 @@ final class DashboardController extends Controller
 
     public function activities(): JsonResponse
     {
+        \Illuminate\Support\Facades\Gate::authorize('analytics.view');
         // Используем Spatie activity log
         $activities = \Spatie\Activitylog\Models\Activity::with('causer')
             ->latest()

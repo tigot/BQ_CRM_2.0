@@ -6,6 +6,7 @@ import { ChatWindow } from '@/components/chat/chat-window'
 import { EmptyChatState } from '@/components/chat/empty-chat-state'
 import { conversations as convApi, auth } from '@/lib/api'
 import type { Conversation, Message } from '@/lib/types'
+import { toast } from 'sonner'
 
 export default function ChatPage() {
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null)
@@ -59,8 +60,15 @@ export default function ChatPage() {
         ? res
         : (res as { data: Message[] }).data ?? []
       // Сортируем по времени ASC
-      msgs.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
-      setMessagesList(msgs)
+      // msgs.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+      // Смешиваем с локальными (оптимистичными), которых еще нет в ответе
+      setMessagesList((prev) => {
+        const optimistic = prev.filter(m => String(m.id).startsWith('opt_'))
+        const ids = new Set(msgs.map(m => String(m.id)))
+        const filteredOptimistic = optimistic.filter(m => !ids.has(String(m.id)))
+        const merged = [...msgs, ...filteredOptimistic]
+        return merged.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+      })
     } catch {
       // тихо
     }
@@ -121,13 +129,18 @@ export default function ChatPage() {
 
     try {
       const res = await convApi.sendMessage(selectedConversation.id, content)
-      const saved: Message = Array.isArray(res) ? res[0] : (res as { data: Message }).data ?? optimistic
+      const saved: Message = (res as any).data ?? res
       // Заменяем оптимистичное на реальное
       setMessagesList((prev) =>
         prev.map((m) => (m.id === optimistic.id ? { ...saved } : m))
       )
-    } catch {
-      // При ошибке оставляем оптимистичное с пометкой
+    } catch (err: any) {
+      console.error('SendMessage failed:', err)
+      toast.error(`Ошибка при отправке: ${err.message}`)
+      // Помечаем оптимистичное сообщение как ошибочное
+      setMessagesList((prev) =>
+        prev.map((m) => (m.id === optimistic.id ? { ...m, status: 'failed' } : m))
+      )
     }
   }, [selectedConversation, currentUser])
 

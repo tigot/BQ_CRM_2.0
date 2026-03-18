@@ -13,11 +13,13 @@ use App\Events\IncomingCall;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Gate;
 
 final class CallController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
+        Gate::authorize('calls.view');
         $query = Call::with(['client', 'lead', 'manager'])
             ->when($request->direction, fn($q) => $q->where('direction', $request->direction))
             ->when($request->status, fn($q) => $q->where('status', $request->status))
@@ -52,15 +54,28 @@ final class CallController extends Controller
         $data['manager_id'] = $request->user()->id;
         $data['started_at'] = now();
 
-        // Если не указан клиент/лид, пробуем найти по номеру
+        $phoneDigits = preg_replace('/\D/', '', $data['phone']);
+        
+        // 1. Поиск или создание контакта
         if (empty($data['client_id']) && empty($data['lead_id'])) {
-            $phoneArr = preg_replace('/\D/', '', $data['phone']);
-            $client = Client::get()->first(fn($c) => preg_replace('/\D/', '', $c->phone) === $phoneArr);
+            $client = Client::where('phone', 'like', "%{$phoneDigits}%")->first();
+            
             if ($client) {
                 $data['client_id'] = $client->id;
                 $data['client_name'] = $client->name;
             } else {
-                $lead = Lead::get()->first(fn($l) => preg_replace('/\D/', '', $l->phone) === $phoneArr);
+                $lead = Lead::where('phone', 'like', "%{$phoneDigits}%")->first();
+                if (!$lead && $data['direction'] === 'inbound') {
+                    // Создаем нового лида для неизвестного входящего номера
+                    $lead = Lead::create([
+                        'phone' => $data['phone'],
+                        'name' => 'Новый лид (звонок)',
+                        'source' => 'phone',
+                        'status' => 'new',
+                        'assigned_to' => $request->user()->id,
+                    ]);
+                }
+                
                 if ($lead) {
                     $data['lead_id'] = $lead->id;
                     $data['client_name'] = $lead->name;
@@ -68,11 +83,39 @@ final class CallController extends Controller
             }
         }
 
+        // 2. Создание звонка
         $call = Call::create($data);
-        if ($call->lead_id) {
-            $lead = \App\Models\Lead::find($call->lead_id);
-            if ($lead && $lead->status === 'new') {
-                $lead->update(['status' => 'contacted']);
+
+        // 3. Автоматизация сделки (только если есть лид или клиент)
+        $targetLeadId = $data['lead_id'] ?? null;
+        $targetClientId = $data['client_id'] ?? null;
+
+        if ($targetLeadId || $targetClientId) {
+            // Проверяем, есть ли сделка на сегодня
+            $hasDealToday = \App\Models\Deal::where(function($q) use ($targetLeadId, $targetClientId) {
+                    if ($targetLeadId) $q->where('lead_id', $targetLeadId);
+                    if ($targetClientId) $q->orWhere('client_id', $targetClientId);
+                })
+                ->whereDate('created_at', now()->toDateString())
+                ->exists();
+
+            if (!$hasDealToday) {
+                \App\Models\Deal::create([
+                    'title' => 'Звонок: ' . ($data['client_name'] ?? $data['phone']),
+                    'lead_id' => $targetLeadId,
+                    'client_id' => $targetClientId,
+                    'stage' => 'first_contact',
+                    'value' => 0,
+                    'assigned_to' => $request->user()->id,
+                ]);
+            }
+
+            // Обновляем статус лида
+            if ($targetLeadId) {
+                $lead = Lead::find($targetLeadId);
+                if ($lead && $lead->status === 'new') {
+                    $lead->update(['status' => 'contacted']);
+                }
             }
         }
 

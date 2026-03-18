@@ -6,15 +6,22 @@ import type { RTCSession } from 'jssip/lib/RTCSession'
 import { sip as sipApi, calls as callsApi } from '@/lib/api'
 import { useAuth } from '@/lib/auth-context'
 import { toast } from 'sonner'
+import type { Call } from '@/lib/types'
 
 interface SipContextType {
   status: 'Disconnected' | 'Connecting' | 'Connected' | 'Registered' | 'Error'
-  callState: 'idle' | 'ringing' | 'active'
+  callState: 'idle' | 'ringing' | 'active' | 'ended'
   ua: UA | null
   activeCall: RTCSession | null
+  callData: Call | null
+  isProfileOpen: boolean
+  profilePhone: string | null
   answerCall: () => void
   rejectCall: () => void
   endCall: () => void
+  closePopup: () => void
+  openProfile: (phone: string) => void
+  closeProfile: () => void
   makeCall: (phone: string) => void
   error: string | null
 }
@@ -24,9 +31,13 @@ const SipContext = createContext<SipContextType | undefined>(undefined)
 export function SipProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
   const [status, setStatus] = useState<SipContextType['status']>('Disconnected')
-   const [activeCall, setActiveCall] = useState<RTCSession | null>(null)
-  const [callState, setCallState] = useState<'idle' | 'ringing' | 'active'>('idle')
+  const [activeCall, setActiveCall] = useState<RTCSession | null>(null)
+  const [callData, setCallData] = useState<Call | null>(null)
+  const [callState, setCallState] = useState<SipContextType['callState']>('idle')
   const [error, setError] = useState<string | null>(null)
+  
+  const [isProfileOpen, setIsProfileOpen] = useState(false)
+  const [profilePhone, setProfilePhone] = useState<string | null>(null)
   
   const uaRef = useRef<UA | null>(null)
   const localStreamRef = useRef<MediaStream | null>(null)
@@ -77,7 +88,7 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
 
   // Автоматическое подключение при загрузке
   useEffect(() => {
-    if (user) {
+    if (user && user.sip_enabled) {
       connect()
     } else {
       disconnect()
@@ -86,10 +97,14 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
     return () => {
       disconnect()
     }
-  }, [user])
+  }, [user, user?.sip_enabled])
 
   const connect = async () => {
     try {
+      if (!user?.sip_enabled) {
+        setStatus('Disconnected')
+        return
+      }
       setStatus('Connecting')
       const configRes = await sipApi.get()
       const config = configRes.data
@@ -117,21 +132,45 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
         password: config.password,
         sockets: [socket],
         register: true,
+        register_expires: 600,
+        user_agent: 'BQ CRM 2.0 Agent',
+        session_timers: false, // Часто вызывает проблемы в браузерах
       })
 
-      ua.on('connected', () => setStatus('Connected'))
-      ua.on('disconnected', () => setStatus('Disconnected'))
-      ua.on('registered', () => setStatus('Registered'))
+      ua.on('connected', () => {
+        console.log('SIP: Подключено к WebSocket')
+        setStatus('Connected')
+      })
+      ua.on('disconnected', () => {
+        console.warn('SIP: WebSocket отключен')
+        setStatus('Disconnected')
+      })
+      ua.on('registered', () => {
+        console.log('SIP: Успешная регистрация')
+        setStatus('Registered')
+      })
       ua.on('registrationFailed', (e: any) => {
         setStatus('Error')
-        setError(e.cause || 'Unknown error')
-        console.error('SIP Registration Failed:', e)
+        const cause = e.cause || 'Unknown error'
+        setError(cause)
+        
+        // Подробный лог ошибки
+        console.error('SIP Registration Failed:', {
+          cause: cause,
+          response: e.response ? {
+            status_code: e.response.status_code,
+            reason_phrase: e.response.reason_phrase,
+          } : 'No server response'
+        })
+        
+        toast.error(`Телефония: Ошибка регистрации (${cause})`)
       })
 
       ua.on('newRTCSession', async (e: any) => {
         const session = e.session
         setActiveCall(session)
         setCallState('ringing')
+        setCallData(null) // Сброс данных при новом звонке
 
         // Настройка аудио через peerconnection (самый надежный метод)
         session.on('peerconnection', (data: any) => {
@@ -159,11 +198,15 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
             sip_call_id: session.id,
           })
           
-          if (callRes?.data?.id) {
+          if (callRes?.data) {
             currentCallId.current = callRes.data.id
+            setCallData(callRes.data)
+            if (callRes.data.clientName) {
+              toast('Входящий звонок: ' + callRes.data.clientName)
+            } else {
+              toast('Входящий звонок: ' + session.remote_identity.uri.user)
+            }
           }
-          
-          toast('Входящий звонок: ' + session.remote_identity.uri.user)
         }
 
         session.on('accepted', () => {
@@ -178,8 +221,7 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
         })
 
         session.on('ended', () => {
-          setActiveCall(null)
-          setCallState('idle')
+          setCallState('ended')
           if (currentCallId.current) {
             callsApi.update(currentCallId.current, { status: 'ended', ended_at: new Date().toISOString() })
             currentCallId.current = null
@@ -187,13 +229,22 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
         })
 
         session.on('failed', (ev: any) => {
-          setActiveCall(null)
-          setCallState('idle')
-          console.log('Call failed:', ev.cause)
+          setCallState('ended')
+          console.error('SIP Call Failed:', {
+            cause: ev.cause,
+            originator: ev.originator,
+            message: ev.message ? {
+              status_code: ev.message.status_code,
+              reason_phrase: ev.message.reason_phrase
+            } : 'No message'
+          })
+          
           if (currentCallId.current) {
             callsApi.update(currentCallId.current, { status: ev.cause === 'Rejected' ? 'rejected' : 'missed' })
             currentCallId.current = null
           }
+          
+          toast.error(`Звонок сорвался: ${ev.cause}`)
         })
       })
 
@@ -268,7 +319,11 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
   }
 
   const makeCall = async (phone: string) => {
-    if (uaRef.current) {
+    if (uaRef.current && uaRef.current.isRegistered()) {
+      // Очистка номера от лишних символов
+      const cleanPhone = phone.replace(/[^\d+]/g, '')
+      console.log('SIP: Вызов номера:', cleanPhone)
+      
       const stream = await initMedia()
       if (stream && stream.getAudioTracks().length > 0) {
         console.log('SIP: Исходящий звонок. Треков:', stream.getAudioTracks().length)
@@ -285,23 +340,52 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
         }
 
         const configuration = (uaRef.current as any).configuration
-        const session = uaRef.current.call(`sip:${phone}@${configuration.uri.host}`, options)
-        setActiveCall(session)
+        const remoteUri = `sip:${cleanPhone}@${configuration.uri.host}`
+        console.log('SIP: Calling URI:', remoteUri)
         
-        // Логируем исходящий звонок
-        const callRes = await callsApi.create({
-          phone: phone,
-          direction: 'outbound',
-          status: 'ringing',
-          sip_call_id: session.id,
-        })
-        if (callRes?.data?.id) {
-          currentCallId.current = callRes.data.id
+        try {
+          const session = uaRef.current.call(remoteUri, options)
+          setActiveCall(session)
+          setCallState('ringing')
+          
+          // Логируем исходящий звонок
+          const callRes = await callsApi.create({
+            phone: cleanPhone,
+            direction: 'outbound',
+            status: 'ringing',
+            sip_call_id: session.id,
+          })
+          if (callRes?.data) {
+            currentCallId.current = callRes.data.id
+            setCallData(callRes.data)
+          }
+        } catch (e: any) {
+          console.error('SIP: UA Call Error:', e)
+          toast.error('Ошибка инициализации звонка: ' + e.message)
         }
       } else {
-        toast.error('Микрофон не доступен')
+        console.error('SIP: Нет активных аудио-треков в стриме')
+        toast.error('Микрофон не захвачен')
       }
+    } else {
+      toast.error('SIP не зарегистрирован. Дождитесь подключения.')
     }
+  }
+
+  const closePopup = () => {
+    setActiveCall(null)
+    setCallData(null)
+    setCallState('idle')
+  }
+
+  const openProfile = (phone: string) => {
+    setProfilePhone(phone)
+    setIsProfileOpen(true)
+  }
+
+  const closeProfile = () => {
+    setIsProfileOpen(false)
+    setProfilePhone(null)
   }
 
   return (
@@ -310,9 +394,15 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
       callState,
       ua: uaRef.current, 
       activeCall, 
+      callData,
+      isProfileOpen,
+      profilePhone,
       answerCall, 
       rejectCall, 
       endCall, 
+      closePopup,
+      openProfile,
+      closeProfile,
       makeCall,
       error
     }}>

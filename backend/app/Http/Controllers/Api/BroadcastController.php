@@ -8,11 +8,17 @@ use App\Models\BroadcastRecipient;
 use App\Jobs\ProcessBroadcastRecipient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class BroadcastController extends Controller
 {
     public function index(): JsonResponse
     {
+        Gate::authorize('broadcast.view');
+        if (!request()->user()->hasRole(['super_admin', 'administrator']) && !request()->user()->broadcast_enabled) {
+            abort(403, 'Доступ к рассылкам отключен администратором');
+        }
+
         $broadcasts = Broadcast::with('whatsappAccount')
             ->latest()
             ->get()
@@ -23,6 +29,11 @@ class BroadcastController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        Gate::authorize('broadcast.create');
+        if (!$request->user()->hasRole(['super_admin', 'administrator']) && !$request->user()->broadcast_enabled) {
+            abort(403, 'Доступ к рассылкам отключен администратором');
+        }
+
         $data = $request->validate([
             'name' => ['required', 'string'],
             'message' => ['required', 'string'],
@@ -55,6 +66,11 @@ class BroadcastController extends Controller
 
     public function start(Broadcast $broadcast): JsonResponse
     {
+        Gate::authorize('broadcast.edit');
+        if (!request()->user()->hasRole(['super_admin', 'administrator']) && !request()->user()->broadcast_enabled) {
+            abort(403, 'Доступ к рассылкам отключен администратором');
+        }
+
         if ($broadcast->status === 'completed') {
             return response()->json(['message' => 'Рассылка уже завершена'], 400);
         }
@@ -80,6 +96,11 @@ class BroadcastController extends Controller
 
     public function show(Broadcast $broadcast): JsonResponse
     {
+        Gate::authorize('broadcast.view');
+        if (!request()->user()->hasRole(['super_admin', 'administrator']) && !request()->user()->broadcast_enabled) {
+            abort(403, 'Доступ к рассылкам отключен администратором');
+        }
+
         return response()->json([
             'data' => array_merge(
                 $broadcast->load(['recipients', 'whatsappAccount'])->toArray(),
