@@ -205,6 +205,12 @@ export const conversations = {
   messages: (id: string) =>
     apiFetch<{ data: import('./types').Message[] }>(`/conversations/${id}/messages`),
 
+  create: (data: { client_phone: string }) =>
+    apiFetch<{ data: import('./types').Conversation }>('/conversations', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
   sendMessage: (id: string, content: string) =>
     apiFetch<{ data: import('./types').Message }>(`/conversations/${id}/messages`, {
       method: 'POST',
@@ -239,6 +245,12 @@ export const whatsapp = {
   create: (data: { phone: string; name: string; assigned_agent_ids?: string[] }) =>
     apiFetch<{ data: import('./types').WhatsAppAccount }>('/whatsapp', {
       method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: Partial<import('./types').WhatsAppAccount> & { is_ai_active?: boolean }) =>
+    apiFetch<{ data: import('./types').WhatsAppAccount }>(`/whatsapp/${id}`, {
+      method: 'PUT',
       body: JSON.stringify(data),
     }),
 

@@ -69,7 +69,7 @@ export function KanbanBoard({ deals, onDealMove, onDealUpdate }: KanbanBoardProp
   }
 
   return (
-    <div className="flex gap-4 h-[calc(100vh-240px)] overflow-x-auto pb-6 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-800">
+    <div className="flex gap-4 h-[calc(100vh-240px)] overflow-x-auto pb-6">
       {stages.map((stage) => {
         const stageDeals = getStageDeals(stage.id)
         const stageTotal = getStageTotal(stage.id)

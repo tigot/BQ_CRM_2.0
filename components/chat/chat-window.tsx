@@ -13,6 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { toast } from 'sonner'
 import {
   Bot,
   User,
@@ -206,8 +207,16 @@ export function ChatWindow({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem> Экспорт чата </DropdownMenuItem>
-                <DropdownMenuItem> Заблокировать </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => toast('Экспорт чата скоро будет доступен. Вы сможете скачать историю PDF/CSV файлом.')}>
+                  Экспорт чата
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem 
+                  className="text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer"
+                  onSelect={() => toast.error('Функция блокировки контактов временно отключена для доработки безопасности.')}
+                >
+                  Заблокировать
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -234,7 +243,12 @@ export function ChatWindow({
         {/* Input */}
         <div className="flex-none p-4 bg-card border-t border-border">
           <div className="flex items-end gap-2 max-w-3xl mx-auto">
-            <Button variant="ghost" size="icon" className="shrink-0">
+            <Button
+              variant="ghost" 
+              size="icon" 
+              className="shrink-0"
+              onClick={() => toast.info('Отправка файлов будет добавлена в ближайшем обновлении', { icon: '📎' })}
+            >
               <Paperclip className="w-5 h-5" />
             </Button>
             <div className="flex-1 relative">
@@ -261,17 +275,17 @@ export function ChatWindow({
 
       {/* Profile Sidebar */}
       {showProfile && (
-        <div className="w-[450px] border-l border-border bg-slate-50 overflow-hidden flex flex-col animate-in slide-in-from-right duration-300">
-           <div className="p-4 flex items-center justify-between border-b bg-white">
+        <div className="w-[450px] border-l border-border bg-background overflow-hidden flex flex-col animate-in slide-in-from-right duration-300">
+           <div className="p-4 flex items-center justify-between border-b border-border bg-card">
               <h4 className="font-bold flex items-center gap-2">
-                <User className="w-4 h-4 text-indigo-600" />
+                <User className="w-4 h-4 text-primary" />
                 Карточка клиента
               </h4>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setShowProfile(false)}>
                 <X className="w-4 h-4" />
               </Button>
            </div>
-           <div className="flex-1 overflow-auto p-0">
+           <div className="flex-1 overflow-auto p-0 relative">
               <ClientProfileCard phone={conversation.clientPhone} />
            </div>
         </div>

@@ -70,6 +70,7 @@ Route::prefix('v1')->group(function () {
         // Conversations & Messages
         Route::get('conversations/unread-count', [ConversationController::class, 'unreadCount']);
         Route::get('conversations', [ConversationController::class, 'index']);
+        Route::post('conversations', [ConversationController::class, 'store']);
         Route::get('conversations/{conversation}', [ConversationController::class, 'show']);
         Route::get('conversations/{conversation}/messages', [ConversationController::class, 'messages']);
         Route::post('conversations/{conversation}/messages', [ConversationController::class, 'sendMessage']);

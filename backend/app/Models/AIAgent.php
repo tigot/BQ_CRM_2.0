@@ -24,7 +24,6 @@ final class AIAgent extends Model
     protected function casts(): array
     {
         return [
-            'knowledge_base' => 'array',
             'triggers' => 'array',
             'assigned_whatsapp_ids' => 'array',
             'is_active' => 'boolean',

@@ -57,6 +57,13 @@ export function DealFormModal({ deal, isOpen, onClose, onUpdate }: DealFormModal
         stage: deal.stage,
         assignedTo: deal.assignedTo,
       })
+    } else {
+      setFormData({
+        title: '',
+        value: 0,
+        stage: 'first_contact',
+        assignedTo: '',
+      })
     }
   }, [deal])
 
@@ -73,18 +80,22 @@ export function DealFormModal({ deal, isOpen, onClose, onUpdate }: DealFormModal
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!deal) return
-
     try {
       setLoading(true)
-      const res = await dealsApi.update(deal.id, formData)
+      let res
+      if (deal) {
+        res = await dealsApi.update(deal.id, formData)
+        toast.success('Сделка обновлена')
+      } else {
+        res = await dealsApi.create(formData)
+        toast.success('Сделка создана')
+      }
       const updatedDeal = (res as any).data || res
       onUpdate(updatedDeal)
-      toast.success('Сделка обновлена')
       onClose()
     } catch (error) {
-      console.error('Failed to update deal:', error)
-      toast.error('Не удалось обновить сделку')
+      console.error('Failed to save deal:', error)
+      toast.error('Ошибка сохранения сделки')
     } finally {
       setLoading(false)
     }
@@ -94,11 +105,11 @@ export function DealFormModal({ deal, isOpen, onClose, onUpdate }: DealFormModal
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
-          <DialogTitle>Редактирование сделки</DialogTitle>
+          <DialogTitle>{deal ? 'Редактирование сделки' : 'Новая сделка'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label htmlFor="title">Название</Label>
+            <Label htmlFor="title">Название / № чека (если есть)</Label>
             <Input
               id="title"
               value={formData.title}

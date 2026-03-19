@@ -37,47 +37,47 @@ export function KanbanColumn({
   return (
     <div
       className={cn(
-        'flex-shrink-0 w-[320px] flex flex-col rounded-xl border border-slate-200/50 bg-slate-100/40 dark:border-slate-800/50 dark:bg-slate-900/40 backdrop-blur-md transition-all duration-300 relative',
-        isDragOver && 'border-indigo-400 bg-indigo-50/50 dark:border-indigo-600 dark:bg-indigo-900/20 shadow-[0_0_20px_rgba(99,102,241,0.15)] scale-[1.01]'
+        'flex-shrink-0 w-[320px] flex flex-col rounded-xl border bg-muted/40 backdrop-blur-md transition-all duration-300 relative',
+        isDragOver && 'border-primary bg-primary/5 shadow-[0_0_20px_rgba(var(--primary),0.15)] scale-[1.01]'
       )}
       onDragOver={(e) => onDragOver(e, stage.id)}
       onDragLeave={onDragLeave}
       onDrop={(e) => onDrop(e, stage.id)}
     >
-      {/* Decorative top border matching stage color */}
+      {/* Цветная полоска-индикатор этапа */}
       <div className={cn("h-1 w-full rounded-t-xl opacity-80", stage.color)} />
       
-      {/* Column header */}
-      <div className="p-4 pb-3 border-b border-slate-200/60 dark:border-slate-800/60 transition-colors">
+      {/* Заголовок колонки */}
+      <div className="p-4 pb-3 border-b transition-colors">
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-2.5">
-            <h3 className="font-bold text-slate-800 dark:text-slate-100 text-sm tracking-tight">{stage.label}</h3>
-            <Badge variant="secondary" className="bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 font-mono px-2 py-0 border-transparent">
+            <h3 className="font-bold text-sm tracking-tight">{stage.label}</h3>
+            <Badge variant="secondary" className="font-mono px-2 py-0 border-transparent">
               {dealsCount}
             </Badge>
           </div>
         </div>
-        <p className="text-xs font-medium text-slate-500 dark:text-slate-400/80 uppercase tracking-widest mt-1">
+        <p className="text-xs text-muted-foreground uppercase tracking-widest mt-1">
           {formatCurrency(stageTotalValue)}
         </p>
       </div>
 
-      {/* Area for Cards */}
+      {/* Карточки */}
       <ScrollArea className="flex-1 px-3 py-4">
         <div className="h-full min-h-[150px] space-y-1">
           {children}
           
           {dealsCount === 0 && (
             <div className={cn(
-              "flex flex-col items-center justify-center p-6 mt-4 text-center rounded-lg border-2 border-dashed border-slate-200 dark:border-slate-800 transition-colors",
-              isDragOver && "border-indigo-300 dark:border-indigo-700"
+              "flex flex-col items-center justify-center p-6 mt-4 text-center rounded-lg border-2 border-dashed transition-colors",
+              isDragOver && "border-primary"
             )}>
-              <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3">
-                <svg className="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center mb-3">
+                <svg className="w-5 h-5 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
                 </svg>
               </div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-muted-foreground">
                 Перетащите {isDragOver ? 'сюда' : 'сделку'}
               </p>
             </div>

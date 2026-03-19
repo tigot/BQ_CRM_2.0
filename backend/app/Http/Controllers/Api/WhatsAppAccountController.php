@@ -34,31 +34,32 @@ final class WhatsAppAccountController extends Controller
         return response()->json(new WhatsAppAccountResource($account), 201);
     }
 
-    public function show(WhatsAppAccount $whatsappAccount): WhatsAppAccountResource
+    public function show(WhatsAppAccount $whatsapp): WhatsAppAccountResource
     {
-        return new WhatsAppAccountResource($whatsappAccount);
+        return new WhatsAppAccountResource($whatsapp);
     }
 
-    public function update(Request $request, WhatsAppAccount $whatsappAccount): WhatsAppAccountResource
+    public function update(Request $request, WhatsAppAccount $whatsapp): WhatsAppAccountResource
     {
         $data = $request->validate([
             'name' => ['sometimes', 'string'],
             'assigned_agent_ids' => ['nullable', 'array'],
             'is_active' => ['boolean'],
+            'is_ai_active' => ['boolean'],
         ]);
 
-        $whatsappAccount->update($data);
+        $whatsapp->update($data);
 
-        return new WhatsAppAccountResource($whatsappAccount);
+        return new WhatsAppAccountResource($whatsapp);
     }
 
-    public function destroy(WhatsAppAccount $whatsappAccount): JsonResponse
+    public function destroy(WhatsAppAccount $whatsapp): JsonResponse
     {
         // Отключить если подключён
-        if ($whatsappAccount->isConnected()) {
-            $this->whatsAppService->disconnect($whatsappAccount->id);
+        if ($whatsapp->isConnected()) {
+            $this->whatsAppService->disconnect($whatsapp->id);
         }
-        $whatsappAccount->delete();
+        $whatsapp->delete();
 
         return response()->json(['message' => 'Аккаунт удалён']);
     }

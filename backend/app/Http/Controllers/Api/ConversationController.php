@@ -47,6 +47,33 @@ final class ConversationController extends Controller
         return new ConversationResource($conversation);
     }
 
+    public function store(Request $request): ConversationResource
+    {
+        Gate::authorize('whatsapp.view');
+        $data = $request->validate([
+            'client_phone' => ['required', 'string'],
+        ]);
+
+        $account = \App\Models\WhatsAppAccount::where('status', 'connected')->first();
+        if (!$account) {
+            $account = \App\Models\WhatsAppAccount::first();
+        }
+
+        $conversation = Conversation::firstOrCreate(
+            ['client_phone' => $data['client_phone']],
+            [
+                'whatsapp_account_id' => $account?->id,
+                'status' => 'active',
+                'handled_by' => 'manager',
+                'assigned_manager_id' => $request->user()->id,
+                'last_message_at' => now(),
+            ]
+        );
+
+        $conversation->load(['whatsappAccount', 'client', 'lead', 'currentAgent', 'assignedManager']);
+        return new ConversationResource($conversation);
+    }
+
     public function messages(Request $request, Conversation $conversation): AnonymousResourceCollection
     {
         $messages = $conversation->messages()
@@ -221,13 +248,17 @@ final class ConversationController extends Controller
             ->first();
 
         if (!$conversation) {
+            // Проверить, активен ли ИИ-автоответчик для этого аккаунта
+            $waAccount = \App\Models\WhatsAppAccount::find($data['whatsapp_account_id']);
+            $isAiActive = $waAccount && $waAccount->is_ai_active;
+
             // Создать новый разговор
             $conversation = Conversation::create([
                 'whatsapp_account_id' => $data['whatsapp_account_id'],
                 'client_phone' => $data['client_phone'],
                 'client_name' => $data['client_name'],
                 'status' => 'active',
-                'handled_by' => 'ai',
+                'handled_by' => $isAiActive ? 'ai' : 'manager',
             ]);
         } elseif ($conversation->status === 'resolved') {
             // Переоткрыть завершённый разговор
@@ -344,7 +375,9 @@ final class ConversationController extends Controller
 
         // Если обрабатывает AI — запустить Job
         // Важно: берем уже обновленный из БД или установленный выше current_agent_id
-        if ($conversation->handled_by === 'ai' && $conversation->current_agent_id) {
+        $isAiActiveGlobally = \App\Models\WhatsAppAccount::where('id', $conversation->whatsapp_account_id)->value('is_ai_active');
+
+        if ($isAiActiveGlobally && $conversation->handled_by === 'ai' && $conversation->current_agent_id) {
             ProcessAIResponse::dispatch($conversation, $message)
                 ->delay(now()->addMilliseconds($conversation->currentAgent?->response_delay ?? 1500));
         }

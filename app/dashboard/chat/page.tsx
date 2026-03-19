@@ -1,14 +1,19 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { ChatSidebar } from '@/components/chat/chat-sidebar'
 import { ChatWindow } from '@/components/chat/chat-window'
 import { EmptyChatState } from '@/components/chat/empty-chat-state'
 import { conversations as convApi, auth } from '@/lib/api'
 import type { Conversation, Message } from '@/lib/types'
 import { toast } from 'sonner'
+import { Loader2 } from 'lucide-react'
 
-export default function ChatPage() {
+function ChatContent() {
+  const searchParams = useSearchParams()
+  const initPhone = searchParams.get('phone')
+
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null)
   const [conversationsList, setConversationsList] = useState<Conversation[]>([])
   const [messagesList, setMessagesList] = useState<Message[]>([])
@@ -25,24 +30,44 @@ export default function ChatPage() {
   }, [])
 
   // ── Загрузка списка разговоров ─────────────────────────────────────────────
-  const fetchConversations = useCallback(async () => {
+  const fetchConversations = useCallback(async (isInitialLoad = false) => {
     try {
       const res = await convApi.list()
       const list: Conversation[] = Array.isArray(res)
         ? res
         : (res as { data: Conversation[] }).data ?? []
 
+      // Обработка перехода по ?phone=...
+      let startConv: Conversation | undefined
+      if (isInitialLoad && initPhone) {
+        // Ищем чат с этим номером
+        startConv = list.find(c => c.clientPhone === initPhone || c.clientPhone.replace(/\D/g, '').includes(initPhone.replace(/\D/g, '')))
+        
+        if (!startConv) {
+           // Если чат не найден, пытаемся создать его на лету
+           try {
+             const createRes = await convApi.create({ client_phone: initPhone })
+             const newConv = (createRes as any).data ?? createRes
+             list.unshift(newConv) // добавим в начало
+             startConv = newConv
+           } catch (e) {
+             console.error("Не удалось создать чат с новым номером", e)
+           }
+        }
+      }
+
       setConversationsList(list)
 
-      // Автовыбор первого если ничего не выбрано
-      if (!selectedIdRef.current && list.length > 0) {
-        const firstConv = list[0]
-        setSelectedConversation(firstConv)
+      // Автовыбор если есть startConv или просто первый
+      if (isInitialLoad && !selectedIdRef.current && list.length > 0) {
+        const selected = startConv || list[0]
+        setSelectedConversation(selected)
+        
         // Автоматически помечаем первый подгруженный чат как прочитанный
-        if (firstConv.unreadCount > 0) {
-          convApi.markAsRead(firstConv.id).catch(() => {})
+        if (selected.unreadCount > 0) {
+          convApi.markAsRead(selected.id).catch(() => {})
           setConversationsList(prev => 
-            prev.map(c => c.id === firstConv.id ? { ...c, unreadCount: 0 } : c)
+            prev.map(c => c.id === selected.id ? { ...c, unreadCount: 0 } : c)
           )
         }
       } else if (selectedIdRef.current) {
@@ -58,14 +83,14 @@ export default function ChatPage() {
     } catch {
       // тихо
     } finally {
-      setLoadingConvs(false)
+      if (isInitialLoad) setLoadingConvs(false)
     }
-  }, [])
+  }, [initPhone])
 
-  // Polling разговоров каждые 5с
+  // Поллинг разговоров
   useEffect(() => {
-    fetchConversations()
-    const id = setInterval(fetchConversations, 5000)
+    fetchConversations(true)
+    const id = setInterval(() => fetchConversations(false), 5000)
     return () => clearInterval(id)
   }, [fetchConversations])
 
@@ -76,9 +101,7 @@ export default function ChatPage() {
       const msgs: Message[] = Array.isArray(res)
         ? res
         : (res as { data: Message[] }).data ?? []
-      // Сортируем по времени ASC
-      // msgs.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
-      // Смешиваем с локальными (оптимистичными), которых еще нет в ответе
+        
       setMessagesList((prev) => {
         const optimistic = prev.filter(m => String(m.id).startsWith('opt_'))
         const ids = new Set(msgs.map(m => String(m.id)))
@@ -91,7 +114,7 @@ export default function ChatPage() {
     }
   }, [])
 
-  // Polling сообщений каждые 3с
+  // Поллинг сообщений
   useEffect(() => {
     if (!selectedConversation) {
       setMessagesList([])
@@ -109,14 +132,15 @@ export default function ChatPage() {
   // ── Выбор разговора ────────────────────────────────────────────────────────
   const handleSelectConversation = useCallback(async (conv: Conversation) => {
     setSelectedConversation(conv)
-    // Пометить как прочитанное
-    try {
-      await convApi.markAsRead(conv.id)
-      setConversationsList((prev) =>
-        prev.map((c) => (c.id === conv.id ? { ...c, unreadCount: 0 } : c))
-      )
-    } catch {
-      // тихо
+    if (conv.unreadCount > 0) {
+      try {
+        await convApi.markAsRead(conv.id)
+        setConversationsList((prev) =>
+          prev.map((c) => (c.id === conv.id ? { ...c, unreadCount: 0 } : c))
+        )
+      } catch {
+        // тихо
+      }
     }
   }, [])
 
@@ -154,7 +178,6 @@ export default function ChatPage() {
     } catch (err: any) {
       console.error('SendMessage failed:', err)
       toast.error(`Ошибка при отправке: ${err.message}`)
-      // Помечаем оптимистичное сообщение как ошибочное
       setMessagesList((prev) =>
         prev.map((m) => (m.id === optimistic.id ? { ...m, status: 'failed' } : m))
       )
@@ -167,7 +190,6 @@ export default function ChatPage() {
 
     try {
       if (selectedConversation.handledBy === 'ai') {
-        // Взять себе
         if (currentUser) {
           await convApi.assignManager(selectedConversation.id, currentUser.id)
           const updated: Conversation = { 
@@ -182,15 +204,11 @@ export default function ChatPage() {
           )
         }
       } else {
-        // Передать AI
         await convApi.handOffToAI(selectedConversation.id)
         const updated: Conversation = { 
           ...selectedConversation, 
           handledBy: 'ai', 
           assignedManagerId: undefined,
-          // В реальном приложении здесь должен быть ID агента, 
-          // но handOffToAI на бэкенде сам найдет подходящего если не передано.
-          // Для UI просто ставим статус 'ai'
         }
         setSelectedConversation(updated)
         setConversationsList((prev) =>
@@ -223,5 +241,17 @@ export default function ChatPage() {
         <EmptyChatState />
       )}
     </div>
+  )
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense fallback={
+       <div className="flex flex-1 items-center justify-center p-12 text-muted-foreground w-full h-full">
+         <Loader2 className="w-8 h-8 animate-spin text-primary" />
+       </div>
+    }>
+      <ChatContent />
+    </Suspense>
   )
 }

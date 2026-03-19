@@ -56,23 +56,61 @@ final class DashboardController extends Controller
 
     public function activities(): JsonResponse
     {
-        \Illuminate\Support\Facades\Gate::authorize('analytics.view');
-        // Используем Spatie activity log
-        $activities = \Spatie\Activitylog\Models\Activity::with('causer')
-            ->latest()
-            ->limit(20)
-            ->get()
-            ->map(fn($a) => [
-                'id' => (string) $a->id,
-                'type' => $a->event,
-                'description' => $a->description,
-                'entityId' => (string) ($a->subject_id ?? ''),
-                'entityType' => $a->subject_type ? class_basename($a->subject_type) : '',
-                'userId' => (string) ($a->causer_id ?? 'system'),
-                'userName' => $a->causer?->name ?? 'Система',
-                'createdAt' => $a->created_at->toISOString(),
-            ]);
+        \Illuminate\Support\Facades\Gate::authorize('dashboard.view');
+        
+        $activities = collect();
 
-        return response()->json($activities);
+        // Последние Лиды
+        $leads = Lead::latest()->take(10)->get();
+        foreach ($leads as $lead) {
+            $activities->push([
+                'id' => 'lead_' . $lead->id,
+                'type' => 'lead_created',
+                'description' => "Новый лид: {$lead->name}",
+                'userName' => 'Система',
+                'createdAt' => $lead->created_at->toISOString(),
+            ]);
+        }
+
+        // Последние Сделки
+        $deals = Deal::with('assignedUser')->orderBy('updated_at', 'desc')->take(10)->get();
+        foreach ($deals as $deal) {
+            $activities->push([
+                'id' => 'deal_' . $deal->id,
+                'type' => 'deal_moved',
+                'description' => "Сделка обновлена: {$deal->title}",
+                'userName' => $deal->assignedUser?->name ?? 'Система',
+                'createdAt' => $deal->updated_at->toISOString(),
+            ]);
+        }
+
+        // Последние Заметки
+        $notes = \App\Models\Note::with('author')->latest()->take(10)->get();
+        foreach ($notes as $n) {
+            $activities->push([
+                'id' => 'note_' . $n->id,
+                'type' => 'note_added',
+                'description' => \Illuminate\Support\Str::limit($n->content, 50),
+                'userName' => $n->author?->name ?? 'Система',
+                'createdAt' => $n->created_at->toISOString(),
+            ]);
+        }
+
+        // Последние Клиенты
+        $clients = Client::latest()->take(10)->get();
+        foreach ($clients as $client) {
+            $activities->push([
+                'id' => 'client_' . $client->id,
+                'type' => 'client_created',
+                'description' => "Новый клиент: {$client->name}",
+                'userName' => 'Система',
+                'createdAt' => $client->created_at->toISOString(),
+            ]);
+        }
+
+        // Сортируем все вместе по дате убывания и отдаем 20 свежих
+        $sorted = $activities->sortByDesc('createdAt')->take(20)->values();
+
+        return response()->json($sorted);
     }
 }

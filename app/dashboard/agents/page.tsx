@@ -239,27 +239,8 @@ export default function AgentsPage() {
 
         {!isLoading && (
         <>
-        {/* Info card about Gemini */}
-        <Card className="mb-6 border-primary/50 bg-primary/5">
-          <CardContent className="p-4">
-            <div className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
-                <Sparkles className="w-4 h-4 text-primary" />
-              </div>
-              <div>
-                <h4 className="font-medium">Powered by Google Gemini</h4>
-                <p className="text-sm text-muted-foreground mt-1">
-                  AI агенты используют Google Gemini для генерации ответов. 
-                  Каждый агент имеет свою роль, промпт и базу знаний для контекстных ответов.
-                  Добавьте переменную окружения GOOGLE_GEMINI_API_KEY для активации.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Agents grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
           {agents.map((agent) => {
             const RoleIcon = roleIcons[agent.role] || Bot
             const roleColor = roleColors[agent.role] || 'bg-muted text-muted-foreground'
@@ -401,14 +382,20 @@ export default function AgentsPage() {
 
       {/* Agent Settings Sheet */}
       <Sheet open={!!selectedAgent} onOpenChange={() => setSelectedAgent(null)}>
-        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto">
-          <SheetHeader>
-            <SheetTitle>Настройки агента</SheetTitle>
-            <SheetDescription>
-              Редактируйте параметры и базу знаний агента
-            </SheetDescription>
-          </SheetHeader>
-          {selectedAgent && (
+        <SheetContent className="w-full sm:max-w-2xl lg:max-w-3xl overflow-y-auto p-0 flex flex-col border-l border-border/50">
+          <div className="p-6 border-b bg-muted/20">
+            <SheetHeader>
+              <SheetTitle className="flex items-center gap-2 text-xl">
+                <Bot className="w-5 h-5 text-primary" />
+                Настройки агента {selectedAgent?.name}
+              </SheetTitle>
+              <SheetDescription>
+                Точная калибровка личности, триггеров и базы знаний искусственного интеллекта.
+              </SheetDescription>
+            </SheetHeader>
+          </div>
+          <div className="p-6 flex-1 overflow-y-auto">
+            {selectedAgent && (
             <AgentSettings
               agent={selectedAgent}
               whatsappAccounts={whatsappAccounts}
@@ -443,6 +430,7 @@ export default function AgentsPage() {
               onCancel={() => setSelectedAgent(null)}
             />
           )}
+          </div>
         </SheetContent>
       </Sheet>
     </div>
@@ -469,7 +457,7 @@ function CreateAgentForm({
       description,
       role,
       systemPrompt,
-      knowledgeBase: {},
+      knowledgeBase: '',
       triggers: triggers.split(',').map(t => t.trim()).filter(Boolean),
       isActive: true,
       assignedWhatsAppIds: [],
@@ -547,135 +535,236 @@ function AgentSettings({
   const [editedAgent, setEditedAgent] = useState(agent)
 
   return (
-    <div className="mt-6">
-      <Tabs defaultValue="general">
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="general">Основное</TabsTrigger>
-          <TabsTrigger value="prompt">Промпт</TabsTrigger>
-          <TabsTrigger value="knowledge">База знаний</TabsTrigger>
-          <TabsTrigger value="whatsapp">Подключения</TabsTrigger>
+    <div className="mt-2 text-base">
+      <Tabs defaultValue="general" className="w-full">
+        <TabsList className="grid w-full grid-cols-4 p-1 bg-muted/50 rounded-lg mb-6">
+          <TabsTrigger value="general" className="flex items-center gap-2 text-xs">
+            <Settings className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Основное</span>
+          </TabsTrigger>
+          <TabsTrigger value="prompt" className="flex items-center gap-2 text-xs">
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Промпт</span>
+          </TabsTrigger>
+          <TabsTrigger value="knowledge" className="flex items-center gap-2 text-xs">
+            <Database className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">База</span>
+          </TabsTrigger>
+          <TabsTrigger value="whatsapp" className="flex items-center gap-2 text-xs">
+            <Bot className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Каналы</span>
+          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="general" className="space-y-4 mt-4">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="edit-name">Название</FieldLabel>
-              <Input
-                id="edit-name"
-                value={editedAgent.name || ''}
-                onChange={(e) => setEditedAgent({ ...editedAgent, name: e.target.value })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="edit-description">Описание</FieldLabel>
-              <Input
-                id="edit-description"
-                value={editedAgent.description || ''}
-                onChange={(e) => setEditedAgent({ ...editedAgent, description: e.target.value })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="edit-triggers">Триггеры</FieldLabel>
-              <Input
-                id="edit-triggers"
-                value={(editedAgent.triggers || []).join(', ')}
-                onChange={(e) => setEditedAgent({
-                  ...editedAgent,
-                  triggers: e.target.value.split(',').map(t => t.trim()).filter(Boolean),
-                })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="edit-delay">Задержка ответа (мс)</FieldLabel>
-              <Input
-                id="edit-delay"
-                type="number"
-                value={editedAgent.responseDelay || 1500}
-                onChange={(e) => setEditedAgent({
-                  ...editedAgent,
-                  responseDelay: parseInt(e.target.value) || 1500,
-                })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="edit-model">Модель ИИ</FieldLabel>
-              <Input
-                id="edit-model"
-                value={editedAgent.model || 'gemini-2.5-flash'}
-                onChange={(e) => setEditedAgent({ ...editedAgent, model: e.target.value })}
-                placeholder="gemini-2.5-flash"
-              />
-            </Field>
-          </FieldGroup>
-        </TabsContent>
-
-        <TabsContent value="prompt" className="mt-4">
-          <Field>
-            <FieldLabel htmlFor="edit-prompt">Системный промпт</FieldLabel>
-            <Textarea
-              id="edit-prompt"
-              value={editedAgent.systemPrompt || ''}
-              onChange={(e) => setEditedAgent({ ...editedAgent, systemPrompt: e.target.value })}
-              className="min-h-[300px] font-mono text-sm"
-            />
-          </Field>
-          <p className="text-xs text-muted-foreground mt-2">
-            Промпт определяет поведение и знания агента. Используйте четкие инструкции.
-          </p>
-        </TabsContent>
-
-        <TabsContent value="knowledge" className="mt-4">
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              База знаний позволяет добавить структурированные данные, которые агент будет использовать при ответах.
-            </p>
-            <Field>
-              <FieldLabel htmlFor="knowledge-json">Данные (JSON)</FieldLabel>
-              <Textarea
-                id="knowledge-json"
-                value={JSON.stringify(editedAgent.knowledgeBase || {}, null, 2)}
-                onChange={(e) => {
-                  try {
-                    const parsed = JSON.parse(e.target.value)
-                    setEditedAgent({ ...editedAgent, knowledgeBase: parsed })
-                  } catch {
-                    // Invalid JSON, ignore
-                  }
-                }}
-                className="min-h-[250px] font-mono text-sm"
-              />
-            </Field>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="whatsapp" className="mt-4">
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Выберите WhatsApp аккаунты, на которых будет работать этот агент.
-            </p>
-            <div className="grid gap-2">
-              {whatsappAccounts.map(wa => (
-                <div key={wa.id} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div>
-                    <p className="font-medium">{wa.name}</p>
-                    <p className="text-xs text-muted-foreground">{wa.phone}</p>
-                  </div>
-                  <Switch 
-                    checked={(editedAgent.assignedWhatsAppIds || []).includes(wa.id)}
-                    onCheckedChange={(checked) => {
-                      const ids = editedAgent.assignedWhatsAppIds || []
-                      if (checked) {
-                        setEditedAgent({ ...editedAgent, assignedWhatsAppIds: [...ids, wa.id] })
-                      } else {
-                        setEditedAgent({ ...editedAgent, assignedWhatsAppIds: ids.filter(id => id !== wa.id) })
-                      }
-                    }}
+        <div className="p-1">
+          <TabsContent value="general" className="space-y-6 mt-0">
+            <div className="p-4 bg-muted/20 border border-border/50 rounded-xl space-y-5 shadow-sm">
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="edit-name" className="text-muted-foreground">Имя агента</FieldLabel>
+                  <Input
+                    id="edit-name"
+                    value={editedAgent.name || ''}
+                    onChange={(e) => setEditedAgent({ ...editedAgent, name: e.target.value })}
+                    className="font-medium bg-background"
                   />
-                </div>
-              ))}
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="edit-description" className="text-muted-foreground">Описание (видимо только вам)</FieldLabel>
+                  <Input
+                    id="edit-description"
+                    value={editedAgent.description || ''}
+                    onChange={(e) => setEditedAgent({ ...editedAgent, description: e.target.value })}
+                    className="bg-background"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="edit-triggers" className="text-muted-foreground">Триггерные слова (через запятую)</FieldLabel>
+                  <Input
+                    id="edit-triggers"
+                    value={(editedAgent.triggers || []).join(', ')}
+                    onChange={(e) => setEditedAgent({
+                      ...editedAgent,
+                      triggers: e.target.value.split(',').map(t => t.trim()).filter(Boolean),
+                    })}
+                    placeholder="бронь, отель, цена"
+                    className="bg-background"
+                  />
+                  <p className="text-[10px] text-muted-foreground mt-1">Оставьте пустым, если агент должен отвечать на все</p>
+                </Field>
+              </FieldGroup>
             </div>
-          </div>
-        </TabsContent>
+
+            <div className="p-4 bg-muted/20 border border-border/50 rounded-xl space-y-5 shadow-sm">
+              <h4 className="text-sm font-semibold mb-2 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-primary" />
+                Технические параметры
+              </h4>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="edit-delay" className="text-muted-foreground">Задержка печати (мс)</FieldLabel>
+                  <Input
+                    id="edit-delay"
+                    type="number"
+                    value={editedAgent.responseDelay || 1500}
+                    onChange={(e) => setEditedAgent({
+                      ...editedAgent,
+                      responseDelay: parseInt(e.target.value) || 1500,
+                    })}
+                    className="font-mono bg-background"
+                  />
+                  <p className="text-[10px] text-muted-foreground mt-1">Имитация набора текста (1000мс = 1 секунда)</p>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="edit-model" className="text-muted-foreground">AI Модель</FieldLabel>
+                  <Input
+                    id="edit-model"
+                    value={editedAgent.model || 'gemini-2.5-flash'}
+                    onChange={(e) => setEditedAgent({ ...editedAgent, model: e.target.value })}
+                    placeholder="gemini-2.5-flash"
+                    className="font-mono text-primary bg-background"
+                  />
+                </Field>
+              </FieldGroup>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="prompt" className="mt-0 space-y-4">
+            <div className="flex flex-col lg:flex-row gap-4 h-full">
+              {/* Левая часть: Редактор */}
+              <div className="flex-1 p-4 bg-muted/20 border border-border/50 rounded-xl shadow-sm flex flex-col">
+                <div className="mb-3">
+                  <h4 className="text-sm font-semibold flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-primary" />
+                    Системный Промпт
+                  </h4>
+                  <p className="text-xs text-muted-foreground mt-1">Определяет личность и правила поведения ИИ.</p>
+                </div>
+                <Field className="flex-1">
+                  <Textarea
+                    id="edit-prompt"
+                    value={editedAgent.systemPrompt || ''}
+                    onChange={(e) => setEditedAgent({ ...editedAgent, systemPrompt: e.target.value })}
+                    className="min-h-[450px] font-mono text-sm leading-relaxed bg-background border-primary/20 focus-visible:ring-primary/50"
+                  />
+                </Field>
+              </div>
+
+              {/* Правая часть: Шпаргалка команд */}
+              <div className="w-full lg:w-72 p-4 bg-background border border-border/50 rounded-xl shadow-sm text-xs space-y-4">
+                <h5 className="font-bold text-sm border-b pb-2 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-500" />
+                  Библиотека команд
+                </h5>
+                <p className="text-[11px] text-muted-foreground leading-tight">
+                  Копируйте и вставляйте эти команды в конец промпта, чтобы ИИ мог управлять CRM.
+                </p>
+                
+                <div className="space-y-3">
+                  <div className="p-2 bg-muted/30 rounded border border-border/30">
+                    <p className="font-semibold text-primary mb-1">Идентификация:</p>
+                    <code className="block bg-background p-1 mb-1 rounded text-[10px] select-all">SET_NAME: [Имя]</code>
+                    <p className="text-[10px] opacity-70">Записывает имя клиента в CRM.</p>
+                  </div>
+
+                  <div className="p-2 bg-muted/30 rounded border border-border/30">
+                    <p className="font-semibold text-primary mb-1">Воронка (Статус):</p>
+                    <code className="block bg-background p-1 mb-1 rounded text-[10px] select-all">ЭТАП: qualified</code>
+                    <p className="text-[10px] opacity-70 italic font-mono">Stages: new, contacted, qualified, negotiation, won, lost</p>
+                  </div>
+
+                  <div className="p-2 bg-muted/30 rounded border border-border/30">
+                    <p className="font-semibold text-primary mb-1">Деньги/Бюджет:</p>
+                    <code className="block bg-background p-1 mb-1 rounded text-[10px] select-all">БЮДЖЕТ: 25000</code>
+                    <p className="text-[10px] opacity-70">Устанавливает сумму в сделку.</p>
+                  </div>
+
+                  <div className="p-2 bg-muted/30 rounded border border-border/30">
+                    <p className="font-semibold text-red-500 mb-1">Хендовер (Менеджеру):</p>
+                    <code className="block bg-background p-1 mb-1 rounded text-[10px] select-all">ПЕРЕДАТЬ</code>
+                    <p className="text-[10px] opacity-70 font-medium">Отключает ИИ и зовет человека.</p>
+                  </div>
+
+                  <div className="p-2 bg-muted/30 rounded border border-border/30">
+                    <p className="font-semibold text-primary mb-1">Заметки в CRM:</p>
+                    <code className="block bg-background p-1 mb-1 rounded text-[10px] select-all">ЗАМЕТКА: [Текст]</code>
+                    <p className="text-[10px] opacity-70">Добавляет важный факт в карточку.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="knowledge" className="mt-0">
+            <div className="p-4 bg-muted/20 border border-border/50 rounded-xl shadow-sm">
+              <div className="mb-3">
+                 <h4 className="text-sm font-semibold flex items-center gap-2">
+                    <Database className="w-4 h-4 text-primary" />
+                    База знаний (Простой текст)
+                 </h4>
+                 <p className="text-xs text-muted-foreground mt-1">
+                   Впишите сюда цены, список услуг, FAQ или любую другую информацию обычными словами. ИИ будет использовать этот текст, чтобы отвечать клиентам.
+                 </p>
+              </div>
+              <Field>
+                <Textarea
+                  id="knowledge-text"
+                  value={typeof editedAgent.knowledgeBase === 'string' 
+                    ? editedAgent.knowledgeBase 
+                    : JSON.stringify(editedAgent.knowledgeBase || {}, null, 2)}
+                  onChange={(e) => {
+                    setEditedAgent({ ...editedAgent, knowledgeBase: e.target.value })
+                  }}
+                  className="min-h-[400px] font-sans text-sm bg-background border-primary/20 leading-relaxed resize-y focus-visible:ring-primary/50"
+                  placeholder="Пример: 
+Стоимость домика: 25 000 тг/сутки.
+В стоимость входит: завтрак, бассейн, стоянка.
+Заезд: 14:00, Выезд: 12:00.
+Запрещено привозить своих животных."
+                />
+              </Field>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="whatsapp" className="mt-0">
+            <div className="p-4 bg-muted/20 border border-border/50 rounded-xl shadow-sm">
+              <div className="mb-4">
+                 <h4 className="text-sm font-semibold flex items-center gap-2">
+                    <Bot className="w-4 h-4 text-primary" />
+                    Маршрутизация каналов
+                 </h4>
+                 <p className="text-xs text-muted-foreground mt-1">
+                   Привяжите агента к конкретным номерам WhatsApp. Если агент привязан, он будет отвечать на сообщения, поступающие на эти номера (если триггеры совпадают).
+                 </p>
+              </div>
+              <div className="grid gap-3">
+                {whatsappAccounts.length > 0 ? whatsappAccounts.map(wa => (
+                  <div key={wa.id} className="flex items-center justify-between p-4 border rounded-xl bg-background shadow-sm hover:border-primary/30 transition-colors">
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-sm">{wa.name}</span>
+                      <span className="text-xs text-muted-foreground font-mono mt-0.5">{wa.phone}</span>
+                    </div>
+                    <Switch 
+                      checked={(editedAgent.assignedWhatsAppIds || []).includes(wa.id)}
+                      onCheckedChange={(checked) => {
+                        const ids = editedAgent.assignedWhatsAppIds || []
+                        if (checked) {
+                          setEditedAgent({ ...editedAgent, assignedWhatsAppIds: [...ids, wa.id] })
+                        } else {
+                          setEditedAgent({ ...editedAgent, assignedWhatsAppIds: ids.filter(id => id !== wa.id) })
+                        }
+                      }}
+                    />
+                  </div>
+                )) : (
+                  <div className="p-6 text-center border border-dashed rounded-xl">
+                    <p className="text-sm text-muted-foreground">Нет подключенных номеров WhatsApp</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+        </div>
       </Tabs>
 
       <div className="flex justify-end gap-3 mt-6 pt-4 border-t">

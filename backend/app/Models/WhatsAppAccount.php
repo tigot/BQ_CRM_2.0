@@ -16,7 +16,7 @@ final class WhatsAppAccount extends Model
 
     protected $fillable = [
         'phone', 'name', 'status', 'qr_code',
-        'session_data', 'assigned_agent_ids', 'is_active',
+        'session_data', 'assigned_agent_ids', 'is_active', 'is_ai_active',
         'default_agent_id',
     ];
 
@@ -27,6 +27,7 @@ final class WhatsAppAccount extends Model
         return [
             'assigned_agent_ids' => 'array',
             'is_active' => 'boolean',
+            'is_ai_active' => 'boolean',
         ];
     }
 

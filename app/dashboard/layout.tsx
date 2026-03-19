@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/lib/auth-context'
+import { getToken } from '@/lib/api'
 import { Sidebar } from '@/components/dashboard/sidebar'
 import { CallPopup } from '@/components/calls/call-popup'
 import { SipProvider, useSip } from '@/components/sip/sip-provider'
@@ -12,6 +13,7 @@ import { User as UserIcon, Phone as PhoneIcon } from 'lucide-react'
 import { Dialer } from '@/components/sip/dialer'
 import { Button } from '@/components/ui/button'
 import { ClientProfileCard } from '@/components/dashboard/client_profile_card'
+import { useReverb } from '@/hooks/use-reverb'
 
 function DashboardContent({ children }: { children: React.ReactNode }) {
   const { isProfileOpen, profilePhone, closeProfile, callState } = useSip()
@@ -69,6 +71,13 @@ export default function DashboardLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const { user, isLoading } = useAuth()
   const router = useRouter()
+
+  // Realtime WebSocket: уведомления о передаче диалога от ИИ менеджеру
+  // Подключаемся только если пользователь загружен и авторизован
+  useReverb({
+    userId: user ? user.id : null,
+    authToken: user ? getToken() : null,
+  })
 
   useEffect(() => {
     if (!isLoading && !user) {

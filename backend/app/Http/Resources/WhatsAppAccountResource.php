@@ -19,6 +19,7 @@ final class WhatsAppAccountResource extends JsonResource
             'qrCode' => $this->qr_code,
             'assignedAgentIds' => array_map('strval', $this->assigned_agent_ids ?? []),
             'isActive' => $this->is_active,
+            'isAiActive' => $this->is_ai_active,
             'createdAt' => $this->created_at->toISOString(),
         ];
     }

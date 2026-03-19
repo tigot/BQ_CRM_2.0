@@ -17,15 +17,12 @@ import {
   Loader2,
   Play,
   Pause,
-  UserPlus,
-  Users,
   ArrowRight,
   Send
 } from 'lucide-react'
 import { broadcasts as api, whatsapp as waApi, leads as leadsApi, clients as clientsApi } from '@/lib/api'
 import { toast } from 'sonner'
 import type { Broadcast, WhatsAppAccount, Lead, Client } from '@/lib/types'
-import { cn } from '@/lib/utils'
 import { Progress } from '@/components/ui/progress'
 import {
   Dialog,
@@ -144,22 +141,24 @@ export default function BroadcastPage() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-background overflow-hidden">
+    <div className="flex flex-col h-full">
       <Header title="Умная рассылка" />
-      <div className="flex-1 p-6 overflow-auto">
-        <div className="mb-6 flex justify-between items-center">
+      <div className="flex-1 overflow-auto p-6">
+        <div className="flex items-center justify-between mb-6">
           <div>
-            <h2 className="text-2xl font-bold tracking-tight">Кампании WhatsApp</h2>
-            <p className="text-muted-foreground text-sm font-medium">Безопасная массовая отправка с защитой от бана.</p>
+            <h2 className="text-2xl font-bold">Кампании WhatsApp</h2>
+            <p className="text-muted-foreground">
+              {loading ? 'Загрузка...' : `Всего кампаний: ${items.length}`}
+            </p>
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-              <Button className="gap-2">
-                <Plus className="w-4 h-4" />
+              <Button>
+                <Plus className="w-4 h-4 mr-2" />
                 Создать кампанию
               </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[600px] dark:bg-slate-950 dark:border-slate-800">
+            <DialogContent className="sm:max-w-[600px]">
               <DialogHeader>
                 <DialogTitle>Новая рассылка</DialogTitle>
                 <DialogDescription>Настройте параметры автоматической отправки сообщений.</DialogDescription>
@@ -169,7 +168,6 @@ export default function BroadcastPage() {
                   <Label>Название кампании</Label>
                   <Input 
                     placeholder="Пример: Акция Март" 
-                    className="dark:bg-slate-900 dark:border-slate-800"
                     value={name} 
                     onChange={e => setName(e.target.value)} 
                   />
@@ -178,10 +176,10 @@ export default function BroadcastPage() {
                   <div className="grid gap-2">
                     <Label>WhatsApp Аккаунт</Label>
                     <Select onValueChange={setAccountId}>
-                      <SelectTrigger className="dark:bg-slate-900">
+                      <SelectTrigger>
                         <SelectValue placeholder="Выберите аккаунт" />
                       </SelectTrigger>
-                      <SelectContent className="dark:bg-slate-950">
+                      <SelectContent>
                         {waAccounts.map(a => (
                           <SelectItem key={a.id} value={a.id}>{a.name} ({a.phone})</SelectItem>
                         ))}
@@ -191,9 +189,9 @@ export default function BroadcastPage() {
                   <div className="grid gap-2">
                     <Label>Интервалы (сек)</Label>
                     <div className="flex items-center gap-2">
-                      <Input type="number" className="dark:bg-slate-900" value={minInterval} onChange={e => setMinInterval(e.target.value)} />
-                      <ArrowRight className="w-4 h-4 text-muted-foreground" />
-                      <Input type="number" className="dark:bg-slate-900" value={maxInterval} onChange={e => setMaxInterval(e.target.value)} />
+                      <Input type="number" value={minInterval} onChange={e => setMinInterval(e.target.value)} />
+                      <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                      <Input type="number" value={maxInterval} onChange={e => setMaxInterval(e.target.value)} />
                     </div>
                   </div>
                 </div>
@@ -201,11 +199,11 @@ export default function BroadcastPage() {
                   <Label>Текст сообщения</Label>
                   <Textarea 
                     placeholder="Введите текст..." 
-                    className="min-h-[100px] dark:bg-slate-900"
+                    className="min-h-[100px]"
                     value={message} 
                     onChange={e => setMessage(e.target.value)}
                   />
-                  <p className="text-[10px] text-muted-foreground font-medium">Поддерживается Spintax: {"{Привет|Здравствуйте}"}</p>
+                  <p className="text-xs text-muted-foreground">Поддерживается Spintax: {"{Привет|Здравствуйте}"}</p>
                 </div>
                 <div className="grid gap-2">
                   <div className="flex items-center justify-between">
@@ -216,8 +214,8 @@ export default function BroadcastPage() {
                     </div>
                   </div>
                   <Textarea 
-                    placeholder="77001112233&#10;77005556677" 
-                    className="min-h-[120px] dark:bg-slate-900 font-mono text-xs"
+                    placeholder={"77001112233\n77005556677"} 
+                    className="min-h-[120px] font-mono text-xs"
                     value={phones} 
                     onChange={e => setPhones(e.target.value)}
                   />
@@ -231,92 +229,93 @@ export default function BroadcastPage() {
           </Dialog>
         </div>
 
-        <div className="grid gap-6">
-          {items.map(item => (
-            <Card key={item.id} className="dark:bg-slate-950 dark:border-slate-800 shadow-sm border-slate-200/60 overflow-hidden">
-              <CardHeader className="flex flex-row items-center justify-between border-b dark:border-slate-900/50 py-4 px-6">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <CardTitle className="text-lg font-bold">{item.name}</CardTitle>
-                    <Badge variant={
-                      item.status === 'processing' ? 'default' : 
-                      item.status === 'completed' ? 'secondary' : 
-                      item.status === 'paused' ? 'outline' : 'outline'
-                    } className="rounded-full px-2 text-[10px] font-bold">
-                      {item.status === 'processing' ? 'Активна' : 
-                       item.status === 'completed' ? 'Финиш' : 
-                       item.status === 'paused' ? 'Пауза' : 'Черновик'}
-                    </Badge>
+        {loading ? (
+          <div className="flex items-center justify-center p-12">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          </div>
+        ) : items.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-24 text-muted-foreground border-2 border-dashed rounded-xl">
+            <Send className="w-10 h-10 mx-auto mb-3 opacity-10" />
+            <h3 className="text-lg font-bold mb-2">Кампаний не найдено</h3>
+            <p className="text-sm mb-6">Запустите вашу первую интеллектуальную рассылку.</p>
+            <Button onClick={() => setOpen(true)}>Создать</Button>
+          </div>
+        ) : (
+          <div className="grid gap-6">
+            {items.map(item => (
+              <Card key={item.id} className="overflow-hidden">
+                <CardHeader className="flex flex-row items-center justify-between border-b py-4 px-6">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <CardTitle className="text-lg">{item.name}</CardTitle>
+                      <Badge variant={
+                        item.status === 'processing' ? 'default' : 
+                        item.status === 'completed' ? 'secondary' : 'outline'
+                      } className="rounded-full px-2 text-[10px] font-bold">
+                        {item.status === 'processing' ? 'Активна' : 
+                         item.status === 'completed' ? 'Финиш' : 
+                         item.status === 'paused' ? 'Пауза' : 'Черновик'}
+                      </Badge>
+                    </div>
+                    <CardDescription className="flex items-center gap-4 text-xs">
+                      <span className="flex items-center gap-1.5"><Smartphone className="w-3.5 h-3.5 text-primary" />{item.whatsappAccount?.name}</span>
+                      <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{item.minInterval}-{item.maxInterval}с</span>
+                    </CardDescription>
                   </div>
-                  <CardDescription className="flex items-center gap-4 text-xs font-medium">
-                    <span className="flex items-center gap-1.5"><Smartphone className="w-3.5 h-3.5 text-primary" />{item.whatsappAccount?.name}</span>
-                    <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" />{item.minInterval}-{item.maxInterval}с</span>
-                  </CardDescription>
-                </div>
-                <div className="flex items-center gap-2">
-                  {item.status !== 'completed' && (
-                    <Button size="sm" variant="ghost" className="h-8 px-3 font-bold text-xs" onClick={() => handleAction(item.id, item.status === 'processing' ? 'pause' : 'start')}>
-                      {item.status === 'processing' ? <Pause className="w-4 h-4 mr-2" /> : <Play className="w-4 h-4 mr-2" />}
-                      {item.status === 'processing' ? 'Пауза' : 'Пуск'}
+                  <div className="flex items-center gap-2">
+                    {item.status !== 'completed' && (
+                      <Button size="sm" variant="ghost" className="h-8 px-3 text-xs" onClick={() => handleAction(item.id, item.status === 'processing' ? 'pause' : 'start')}>
+                        {item.status === 'processing' ? <Pause className="w-4 h-4 mr-2" /> : <Play className="w-4 h-4 mr-2" />}
+                        {item.status === 'processing' ? 'Пауза' : 'Пуск'}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => handleAction(item.id, 'delete')}>
+                      <Trash2 className="w-4 h-4" />
                     </Button>
-                  )}
-                  <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive" onClick={() => handleAction(item.id, 'delete')}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <div className="grid grid-cols-2 md:grid-cols-5 divide-x dark:divide-slate-900 border-b dark:border-slate-900">
-                  <div className="p-4 text-center">
-                    <p className="text-2xl font-black">{item.stats.total}</p>
-                    <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Всего</p>
                   </div>
-                  <div className="p-4 text-center">
-                    <p className="text-2xl font-black text-slate-600 dark:text-slate-400">{item.stats.sent}</p>
-                    <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Отправлено</p>
-                  </div>
-                  <div className="p-4 text-center">
-                    <p className="text-2xl font-black text-rose-500">{item.stats.failed}</p>
-                    <p className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Ошибка</p>
-                  </div>
-                  <div className="p-4 text-center bg-blue-50/20 dark:bg-blue-900/10">
-                    <p className="text-2xl font-black text-blue-600 dark:text-blue-400">{item.stats.replies}</p>
-                    <p className="text-[10px] uppercase font-bold text-blue-500/50 tracking-wider">Ответы</p>
-                  </div>
-                  <div className="p-4 text-center bg-indigo-50/30 dark:bg-indigo-900/20">
-                    <p className="text-2xl font-black text-indigo-500">{item.stats.progress}%</p>
-                    <p className="text-[10px] uppercase font-bold text-indigo-500/50 tracking-wider">Прогресс</p>
-                  </div>
-                </div>
-                <Progress value={item.stats.progress} className="h-1 rounded-none bg-slate-100 dark:bg-slate-900" />
-                <div className="p-4 px-6 border-t dark:border-slate-900/50">
-                  <div className="flex items-start gap-4">
-                    <div className="shrink-0 w-8 h-8 rounded-lg bg-slate-100 dark:bg-slate-900 flex items-center justify-center">
-                      <MessageSquare className="w-4 h-4 text-slate-400" />
+                </CardHeader>
+                <CardContent className="p-0">
+                  <div className="grid grid-cols-2 md:grid-cols-5 divide-x border-b">
+                    <div className="p-4 text-center">
+                      <p className="text-2xl font-bold">{item.stats.total}</p>
+                      <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Всего</p>
                     </div>
-                    <div>
-                      <span className="text-[10px] font-bold uppercase text-muted-foreground">Текст рассылки</span>
-                      <p className="text-sm text-slate-700 dark:text-slate-300 font-medium leading-relaxed line-clamp-2 mt-1">
-                        "{item.message}"
-                      </p>
+                    <div className="p-4 text-center">
+                      <p className="text-2xl font-bold text-muted-foreground">{item.stats.sent}</p>
+                      <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Отправлено</p>
+                    </div>
+                    <div className="p-4 text-center">
+                      <p className="text-2xl font-bold text-rose-500">{item.stats.failed}</p>
+                      <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Ошибка</p>
+                    </div>
+                    <div className="p-4 text-center bg-primary/5">
+                      <p className="text-2xl font-bold text-primary">{item.stats.replies}</p>
+                      <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Ответы</p>
+                    </div>
+                    <div className="p-4 text-center bg-primary/5">
+                      <p className="text-2xl font-bold text-primary">{item.stats.progress}%</p>
+                      <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Прогресс</p>
                     </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-
-          {items.length === 0 && !loading && (
-            <div className="flex flex-col items-center justify-center py-24 text-muted-foreground bg-slate-50/50 dark:bg-slate-900/30 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800">
-              <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-6 text-slate-400">
-                <Send className="w-8 h-8 opacity-20" />
-              </div>
-              <h3 className="text-lg font-bold mb-2">Кампаний не найдено</h3>
-              <p className="text-sm font-medium mb-8">Запустите вашу первую интеллектуальную рассылку.</p>
-              <Button onClick={() => setOpen(true)} className="px-10 h-11">Создать</Button>
-            </div>
-          )}
-        </div>
+                  <Progress value={item.stats.progress} className="h-1 rounded-none" />
+                  <div className="p-4 px-6 border-t">
+                    <div className="flex items-start gap-4">
+                      <div className="shrink-0 w-8 h-8 rounded-lg bg-muted flex items-center justify-center">
+                        <MessageSquare className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-semibold uppercase text-muted-foreground">Текст рассылки</span>
+                        <p className="text-sm leading-relaxed line-clamp-2 mt-1">
+                          &quot;{item.message}&quot;
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

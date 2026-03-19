@@ -87,10 +87,12 @@ export interface Deal {
   client?: {
     id: string
     name: string
+    phone?: string
   }
   lead?: {
     id: string
     name: string
+    phone?: string
   }
   assignedTo: string
   assignedUser?: {
@@ -152,7 +154,9 @@ export interface WhatsAppAccount {
   name: string
   status: 'connected' | 'disconnected' | 'connecting' | 'qr_required' | string
   qrCode?: string
-  assignedAgentIds: string[]
+  assignedAgentIds?: string[]
+  isActive?: boolean
+  isAiActive?: boolean
   createdAt: string
 }
 
@@ -163,7 +167,7 @@ export interface AIAgent {
   description: string
   role: string
   systemPrompt: string
-  knowledgeBase: Record<string, unknown>
+  knowledgeBase: any
   triggers: string[]
   isActive: boolean
   assignedWhatsAppIds: string[]

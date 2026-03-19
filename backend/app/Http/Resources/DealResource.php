@@ -26,6 +26,12 @@ final class DealResource extends JsonResource
             'client' => $this->whenLoaded('client', fn() => $this->client ? [
                 'id' => (string) $this->client->id,
                 'name' => $this->client->name,
+                'phone' => $this->client->phone,
+            ] : null),
+            'lead' => $this->whenLoaded('lead', fn() => $this->lead ? [
+                'id' => (string) $this->lead->id,
+                'name' => $this->lead->name,
+                'phone' => $this->lead->phone,
             ] : null),
             'expectedCloseDate' => $this->expected_close_date?->toDateString(),
             'notes' => $this->whenLoaded('notes', fn() => $this->notes->map(fn($n) => [

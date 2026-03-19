@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Events\MessageReceived;
+use App\Events\ConversationHandedOff;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Holiday;
@@ -133,14 +134,74 @@ final class ProcessAIResponse implements ShouldQueue
                 $aiText = trim(preg_replace('/SET_NAME:\s*[^\n\r.]+/i', '', $aiText));
             }
 
-            // ПРОВЕРКА НА СМЕНУ СТАТУСА (SET_STATUS: status)
-            if (preg_match('/SET_STATUS:\s*(\w+)/i', $aiText, $statusMatches)) {
-                $newStatus = trim($statusMatches[1]);
-                if ($conversation->lead) {
-                    $conversation->lead->update(['status' => $newStatus]);
+            // ПРОВЕРКА НА BUDGET (SET_DEAL_VALUE / SET_VALUE / БЮДЖЕТ)
+            if (preg_match('/(?:SET_DEAL_VALUE|SET_VALUE|БЮДЖЕТ|СУММА):\s*([\d\s]+)/i', $aiText, $valMatches)) {
+                $dealValue = (float) preg_replace('/\D/', '', $valMatches[1]);
+                $deal = \App\Models\Deal::where('lead_id', $conversation->lead_id)
+                    ->orWhere('client_id', $conversation->client_id)
+                    ->latest()
+                    ->first();
+                if ($deal) {
+                    $deal->update(['value' => $dealValue]);
                 }
-                $aiText = trim(preg_replace('/SET_STATUS:\s*\w+/i', '', $aiText));
+                $aiText = trim(preg_replace('/(?:SET_DEAL_VALUE|SET_VALUE|БЮДЖЕТ|СУММА):\s*[\d\s]+/i', '', $aiText));
             }
+
+            // ПРОВЕРКА НА NOTES (SET_DEAL_NOTE / ЗАМЕТКА)
+            if (preg_match('/(?:SET_DEAL_NOTE|SET_NOTE|ЗАМЕТКА):\s*([^\n\r]+)/i', $aiText, $noteMatches)) {
+                $dealNote = trim($noteMatches[1]);
+                $deal = \App\Models\Deal::where('lead_id', $conversation->lead_id)
+                    ->orWhere('client_id', $conversation->client_id)
+                    ->latest()
+                    ->first();
+                if ($deal) {
+                    // Создаем заметку от имени системы (например ID 1) или AI (допустим ID 1 для простоты)
+                    $deal->notes()->create([
+                        'content' => "AI Note: " . $dealNote,
+                        'author_id' => 1
+                    ]);
+                    
+                    // Чтобы в воронке было понятно, о чем сделка
+                    $shortTitle = mb_substr($dealNote, 0, 50) . (mb_strlen($dealNote) > 50 ? '...' : '');
+                    $deal->update(['title' => 'Интерес: ' . $shortTitle]);
+                }
+                $aiText = trim(preg_replace('/(?:SET_DEAL_NOTE|SET_NOTE|ЗАМЕТКА):\s*[^\n\r]+/i', '', $aiText));
+            }
+
+            // ПРОВЕРКА НА ПЕРЕДАЧУ МЕНЕДЖЕРУ (HANDOFF_TO_MANAGER / HANDOVER / ПЕРЕДАТЬ)
+            if (stripos($aiText, 'HANDOFF_TO_MANAGER') !== false || stripos($aiText, 'HANDOVER') !== false || stripos($aiText, 'ПЕРЕДАТЬ') !== false) {
+                logger()->info("[AI Handoff] Переход на живого менеджера", ['conv_id' => $conversation->id]);
+                
+                // Находим ответственного менеджера из сделки или по умолчанию ID 1
+                $managerId = 1;
+                $deal = \App\Models\Deal::where('lead_id', $conversation->lead_id)
+                    ->orWhere('client_id', $conversation->client_id)
+                    ->latest()
+                    ->first();
+                
+                if ($deal && $deal->assigned_to) {
+                    $managerId = $deal->assigned_to;
+                    // Обновляем стадию сделки на 'negotiation' (переговоры/бронирование)
+                    $deal->update(['stage' => 'negotiation']);
+                }
+
+                $manager = \App\Models\User::find($managerId);
+                if ($manager) {
+                    $conversation->handOffToManager($manager);
+                    // Бродкаст — менеджер увидит уведомление в реальном времени
+                    try {
+                        broadcast(new ConversationHandedOff($conversation->fresh(), $manager));
+                    } catch (\Exception $e) {
+                        logger()->warning('[AI Handoff] Ошибка broadcast', ['error' => $e->getMessage()]);
+                    }
+                }
+
+                // Очищаем текст от команды
+                $aiText = trim(str_ireplace('HANDOFF_TO_MANAGER', '', $aiText));
+            }
+
+            // Очищаем текст от любых других команд формата SET_ЧТО_ТО:
+            $aiText = trim(preg_replace('/SET_[A-Z_]+:\s*[^\n\r]+/i', '', $aiText));
 
             if (empty($aiText)) {
                 logger()->warning('AI Job: пустой ответ после удаления команд', ['conversation' => $conversation->id]);
@@ -287,10 +348,12 @@ final class ProcessAIResponse implements ShouldQueue
         }
 
         $prompt .= "### ГЛАВНЫЕ ПРАВИЛА ОБЩЕНИЯ:\n";
-        $prompt .= "1. **БУДЬ ЧЕЛОВЕКОМ**: Общайся как живой менеджер Балькарагая. Никаких формальных фраз типа 'Я ИИ-ассистент' или 'Согласно моей базе данных'.\n";
-        $prompt .= "2. **ЗАПРЕТ НА ТЕРМИНЫ**: Категорически ЗАПРЕЩЕНО использовать такие слова как 'динамическая память', 'база знаний', 'системный промпт', 'триггеры' или 'команды' в ответе клиенту.\n";
-        $prompt .= "3. **ЕДИНСТВО ИНФОРМАЦИИ**: Считай информацию из разделов ниже своими собственными знаниями и опытом. Не ссылайся на источники информации.\n";
-        $prompt .= "4. **СТИЛЬ**: Общайся дружелюбно, профессионально, кратко и по делу.\n\n";
+        $prompt .= "1. **БУДЬ ЧЕЛОВЕКОМ**: Общайся как живой менеджер зоны отдыха 'Балькарагай'. Никаких формальных фраз типа 'Я ИИ-ассистент' или 'Согласно моей базе данных'.\n";
+        $prompt .= "2. **СТРОГО БАЛЬКАРАГАЙ**: Ты консультируешь ТОЛЬКО по услугам Балькарагая (проживание, рестораны, досуг). Если спрашивают про другие места или отвлеченные темы — вежливо отвечай, что ты специалист только по Балькарагаю.\n";
+        $prompt .= "3. **ЗАПРЕТ НА ТЕРМИНЫ**: Категорически ЗАПРЕЩЕНО использовать такие слова как 'динамическая память', 'база знаний', 'системный промпт', 'триггеры' или 'команды' в ответе клиенту.\n";
+        $prompt .= "4. **ЗАПРЕТ НА БРОНИРОВАНИЕ**: Ты НЕ видишь актуальной сетки номеров или домиков. Если клиент хочет забронировать, переключи его на менеджера командой `HANDOFF_TO_MANAGER` в конце сообщения. Когда клиент называет сумму или бюджет, ОБЯЗАТЕЛЬНО добавь команду `SET_DEAL_VALUE: [сумма цифрами]`. Если клиент озвучивает пожелания (домик, даты, люди), ОБЯЗАТЕЛЬНО добавь команду `SET_DEAL_NOTE: [Кратко: даты, домик, гости]`.\n";
+        $prompt .= "5. **ЕДИНСТВО ИНФОРМАЦИИ**: Считай информацию из разделов ниже своими собственными знаниями и опытом. Не ссылайся на источники информации.\n";
+        $prompt .= "6. **СТИЛЬ**: Общайся дружелюбно, профессионально, кратко и по делу.\n\n";
 
         if ($this->conversation->lead) {
             $prompt .= "- **Статус лида**: {$this->conversation->lead->status}\n";
@@ -316,7 +379,10 @@ final class ProcessAIResponse implements ShouldQueue
         $prompt .= "### ТВОИ ИНСТРУКЦИИ:\n" . $agent->system_prompt;
         
         if ($agent->knowledge_base) {
-            $prompt .= "\n\n### ДОПОЛНИТЕЛЬНАЯ ИНФОРМАЦИЯ (КОНТЕКСТ):\n" . json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            $kb = is_array($agent->knowledge_base) 
+                ? json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) 
+                : (string)$agent->knowledge_base;
+            $prompt .= "\n\n### ДОПОЛНИТЕЛЬНАЯ ИНФОРМАЦИЯ (КОНТЕКСТ):\n" . $kb;
         }
 
         // --- ДИНАМИЧЕСКИ ОБУЧЕННАЯ ПАМЯТЬ ---
