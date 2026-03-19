@@ -1,19 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { MoreHorizontal, Calendar, User, GripVertical } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { KanbanColumn } from './kanban-column'
+import { KanbanCard } from './kanban-card'
 import type { Deal, DealStage } from '@/lib/types'
 
 interface KanbanBoardProps {
@@ -35,14 +24,6 @@ export function KanbanBoard({ deals, onDealMove, onDealUpdate }: KanbanBoardProp
   const [draggedDeal, setDraggedDeal] = useState<string | null>(null)
   const [dragOverStage, setDragOverStage] = useState<DealStage | null>(null)
 
-  const formatCurrency = (value: number) => {
-    return new Intl.NumberFormat('ru-KZ', {
-      style: 'currency',
-      currency: 'KZT',
-      maximumFractionDigits: 0,
-    }).format(value)
-  }
-
   const getStageDeals = (stageId: DealStage) => {
     return deals.filter((deal) => deal.stage === stageId)
   }
@@ -54,15 +35,28 @@ export function KanbanBoard({ deals, onDealMove, onDealUpdate }: KanbanBoardProp
   const handleDragStart = (e: React.DragEvent, dealId: string) => {
     setDraggedDeal(dealId)
     e.dataTransfer.effectAllowed = 'move'
+    
+    // Set a ghost image or just let the default happen
+    const target = e.currentTarget as HTMLElement
+    target.style.opacity = '0.4'
+  }
+
+  const handleDragEnd = (e: React.DragEvent) => {
+    const target = e.currentTarget as HTMLElement
+    target.style.opacity = '1'
+    setDraggedDeal(null)
+    setDragOverStage(null)
   }
 
   const handleDragOver = (e: React.DragEvent, stageId: DealStage) => {
     e.preventDefault()
-    setDragOverStage(stageId)
+    if (dragOverStage !== stageId) {
+      setDragOverStage(stageId)
+    }
   }
 
   const handleDragLeave = () => {
-    setDragOverStage(null)
+    // We don't null immediately to avoid flickering when hovering between cards
   }
 
   const handleDrop = (e: React.DragEvent, stageId: DealStage) => {
@@ -75,131 +69,35 @@ export function KanbanBoard({ deals, onDealMove, onDealUpdate }: KanbanBoardProp
   }
 
   return (
-    <div className="flex gap-4 h-[calc(100vh-220px)] overflow-x-auto pb-4">
+    <div className="flex gap-4 h-[calc(100vh-240px)] overflow-x-auto pb-6 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-800">
       {stages.map((stage) => {
         const stageDeals = getStageDeals(stage.id)
         const stageTotal = getStageTotal(stage.id)
         const isDragOver = dragOverStage === stage.id
 
         return (
-          <div
+          <KanbanColumn
             key={stage.id}
-            className={cn(
-              'flex-shrink-0 w-[300px] flex flex-col rounded-lg border bg-muted/30 transition-colors',
-              isDragOver && 'border-primary bg-primary/5'
-            )}
-            onDragOver={(e) => handleDragOver(e, stage.id)}
+            stage={stage}
+            dealsCount={stageDeals.length}
+            stageTotalValue={stageTotal}
+            isDragOver={isDragOver}
+            onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
-            onDrop={(e) => handleDrop(e, stage.id)}
+            onDrop={handleDrop}
           >
-            {/* Column header */}
-            <div className="p-3 border-b">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className={cn('w-3 h-3 rounded-full', stage.color)} />
-                  <h3 className="font-semibold text-sm">{stage.label}</h3>
-                  <Badge variant="secondary" className="ml-1">
-                    {stageDeals.length}
-                  </Badge>
-                </div>
-              </div>
-              <p className="text-sm text-muted-foreground mt-1">
-                {formatCurrency(stageTotal)}
-              </p>
-            </div>
-
-            {/* Cards */}
-            <ScrollArea className="flex-1 p-2">
-              <div className="space-y-2">
-                {stageDeals.map((deal) => {
-                  const contactName = deal.client?.name || deal.lead?.name || 'Не указан'
-
-                  return (
-                    <Card
-                      key={deal.id}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, deal.id)}
-                      className={cn(
-                        'cursor-grab active:cursor-grabbing transition-all hover:shadow-md',
-                        draggedDeal === deal.id && 'opacity-50 scale-95'
-                      )}
-                    >
-                      <CardContent className="p-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <GripVertical className="w-4 h-4 text-muted-foreground shrink-0" />
-                            <h4 className="font-medium text-sm line-clamp-2">
-                              {deal.title}
-                            </h4>
-                          </div>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0">
-                                <MoreHorizontal className="w-3 h-3" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem>Редактировать</DropdownMenuItem>
-                              <DropdownMenuItem>Просмотр</DropdownMenuItem>
-                              {stages.filter(s => s.id !== deal.stage).map(s => (
-                                <DropdownMenuItem
-                                  key={s.id}
-                                  onClick={() => onDealMove(deal.id, s.id)}
-                                >
-                                  Переместить в "{s.label}"
-                                </DropdownMenuItem>
-                              ))}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-
-                        <p className="text-lg font-bold mt-2">
-                          {formatCurrency(deal.value)}
-                        </p>
-
-                        <div className="mt-3 space-y-2 text-xs text-muted-foreground">
-                          <div className="flex items-center gap-1">
-                            <User className="w-3 h-3" />
-                            <span className="truncate">{contactName}</span>
-                          </div>
-                          {deal.expectedCloseDate && (
-                            <div className="flex items-center gap-1">
-                              <Calendar className="w-3 h-3" />
-                              <span>
-                                до {new Date(deal.expectedCloseDate).toLocaleDateString('ru-KZ', {
-                                  day: 'numeric',
-                                  month: 'short',
-                                })}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        {deal.assignedUser && (
-                          <div className="mt-3 pt-2 border-t flex items-center gap-2">
-                            <Avatar className="w-5 h-5">
-                              <AvatarFallback className="text-[10px]">
-                                {deal.assignedUser.name.charAt(0)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="text-xs text-muted-foreground truncate">
-                              {deal.assignedUser.name}
-                            </span>
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  )
-                })}
-
-                {stageDeals.length === 0 && (
-                  <div className="text-center py-8 text-sm text-muted-foreground">
-                    Перетащите сделку сюда
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-          </div>
+            {stageDeals.map((deal) => (
+              <KanbanCard
+                key={deal.id}
+                deal={deal}
+                stages={stages}
+                isDragged={draggedDeal === deal.id}
+                onDragStart={handleDragStart}
+                onDealMove={onDealMove}
+                onEdit={onDealUpdate}
+              />
+            ))}
+          </KanbanColumn>
         )
       })}
     </div>

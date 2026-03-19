@@ -15,6 +15,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
         $schedule->command('kcell:sync')->everyFifteenMinutes();
+        $schedule->command('app:sync-holidays')->daily();
+        $schedule->command('app:fetch-weather')->hourly();
     })
     ->withMiddleware(function (Middleware $middleware): void {
         // Исключить все API роуты из CSRF (токен авторизация через Sanctum)

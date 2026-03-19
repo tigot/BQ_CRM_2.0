@@ -105,12 +105,17 @@ final class ClientProfileController extends Controller
             'deals_count' => $deals->count()
         ]);
 
+        $notes = $entity && property_exists($entity, 'id') && $entity->id 
+            ? $entity->notes()->with('author')->latest()->get() 
+            : collect([]);
+
         return response()->json([
             'type' => $type,
             'info' => $entity,
             'calls' => \App\Http\Resources\CallResource::collection($calls),
             'conversations' => $conversations,
             'deals' => $deals,
+            'notes' => $notes,
             'stats' => [
                 'total_deals_value' => $deals->sum('value'),
                 'total_calls' => $calls->count(),

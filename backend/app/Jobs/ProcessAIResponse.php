@@ -7,6 +7,9 @@ namespace App\Jobs;
 use App\Events\MessageReceived;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\Holiday;
+use App\Models\WeatherForecast;
+use App\Models\AIMemory;
 use App\Services\WhatsAppService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -66,7 +69,7 @@ final class ProcessAIResponse implements ShouldQueue
             // Принудительно используем 2.5 flash если не задано иное
             $model = $agent->model ?: 'gemini-2.5-flash';
             
-            if (str_contains(strtolower($model), 'gemini')) {
+            if (str_contains(strtolower((string)$model), 'gemini')) {
                 $aiText = $this->getGeminiResponse($agent, $contextMessages);
             } else {
                 $aiText = $this->getOpenAIResponse($agent, $contextMessages);
@@ -283,6 +286,12 @@ final class ProcessAIResponse implements ShouldQueue
             $prompt .= "Как только клиент назовет свое имя, ты ОБЯЗАН включить в свой ответ скрытую команду `SET_NAME: [Имя]`. Например: `Очень приятно, Иван! SET_NAME: Иван`. (Команда будет удалена из сообщения автоматически).\n\n";
         }
 
+        $prompt .= "### ГЛАВНЫЕ ПРАВИЛА ОБЩЕНИЯ:\n";
+        $prompt .= "1. **БУДЬ ЧЕЛОВЕКОМ**: Общайся как живой менеджер Балькарагая. Никаких формальных фраз типа 'Я ИИ-ассистент' или 'Согласно моей базе данных'.\n";
+        $prompt .= "2. **ЗАПРЕТ НА ТЕРМИНЫ**: Категорически ЗАПРЕЩЕНО использовать такие слова как 'динамическая память', 'база знаний', 'системный промпт', 'триггеры' или 'команды' в ответе клиенту.\n";
+        $prompt .= "3. **ЕДИНСТВО ИНФОРМАЦИИ**: Считай информацию из разделов ниже своими собственными знаниями и опытом. Не ссылайся на источники информации.\n";
+        $prompt .= "4. **СТИЛЬ**: Общайся дружелюбно, профессионально, кратко и по делу.\n\n";
+
         if ($this->conversation->lead) {
             $prompt .= "- **Статус лида**: {$this->conversation->lead->status}\n";
             $prompt .= "Ты можешь менять статус лида командой `SET_STATUS: [status]`. Доступные статусы: new, contacted, qualified, proposal, negotiation, won, lost.\n\n";
@@ -307,10 +316,91 @@ final class ProcessAIResponse implements ShouldQueue
         $prompt .= "### ТВОИ ИНСТРУКЦИИ:\n" . $agent->system_prompt;
         
         if ($agent->knowledge_base) {
-            $prompt .= "\n\n### БАЗА ЗНАНИЙ\n" . json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            $prompt .= "\n\n### ДОПОЛНИТЕЛЬНАЯ ИНФОРМАЦИЯ (КОНТЕКСТ):\n" . json_encode($agent->knowledge_base, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         }
+
+        // --- ДИНАМИЧЕСКИ ОБУЧЕННАЯ ПАМЯТЬ ---
+        $prompt .= "\n\n### АКТУАЛЬНЫЕ ФАКТЫ И ДЕТАЛИ:\n";
+        $prompt .= $this->getAiKnowledge();
+
+        // --- КОНТЕКСТ ПОГОДЫ И ПРАЗДНИКОВ ---
+        $prompt .= "\n\n### КОНТЕКСТ ОКРУЖАЮЩЕЙ СРЕДЫ (АСТАНА)\n";
+        $prompt .= $this->getEnvironmentalContext();
         
         return $prompt;
+    }
+
+    /**
+     * Получает информацию о погоде и праздниках для ИИ (на следующие 7 дней)
+     */
+    private function getEnvironmentalContext(): string
+    {
+        $startDate = now('Asia/Almaty')->format('Y-m-d');
+        $endDate = now('Asia/Almaty')->addDays(7)->format('Y-m-d');
+
+        // Праздники
+        $holidays = Holiday::whereBetween('date', [$startDate, $endDate])
+            ->get()
+            ->keyBy(fn($h) => $h->date->format('Y-m-d'));
+
+        // Погода
+        $forecasts = WeatherForecast::whereBetween('date', [$startDate, $endDate])
+            ->orderBy('date')
+            ->get();
+
+        $context = "";
+
+        if ($forecasts->isNotEmpty()) {
+            $context .= "** ПРОГНОЗ ПОГОДЫ (Г. АСТАНА) И ТАРИФИКАЦИЯ:**\n";
+            foreach ($forecasts as $f) {
+                $dateObj = $f->date->copy();
+                $dateKey = $dateObj->format('Y-m-d');
+                $isHoliday = $holidays->has($dateKey);
+                
+                // Правило цен: Пятница, Суббота, Воскресенье или Праздник = Выходной тариф
+                // Дни недели в Carbon: 5 = Friday, 6 = Saturday, 0 = Sunday
+                $dayOfWeek = $dateObj->dayOfWeek;
+                $isPricingWeekend = in_array($dayOfWeek, [5, 6, 0]) || $isHoliday;
+                
+                $priceLabel = $isPricingWeekend ? "ВЫХОДНОЙ ТАРИФ (Праздник или Пятница-Воскресенье)" : "БУДНИЙ ТАРИФ";
+                $dateLabel = $dateObj->isToday() ? 'Сегодня' : ($dateObj->isTomorrow() ? 'Завтра' : $dateObj->translatedFormat('d.m (l)'));
+                $holidayName = $isHoliday ? "— Праздник: " . $holidays->get($dateKey)->name : "";
+
+                $context .= "- {$dateLabel}: {$f->temp_min}°C..{$f->temp_max}°C, {$f->description} [{$priceLabel}] {$holidayName}\n";
+            }
+        } else {
+            $context .= "Данные о погоде временно недоступны.\n";
+        }
+
+        $context .= "\n### ПРАВИЛА ЦЕНООБРАЗОВАНИЯ:\n";
+        $context .= "1. Пятница, суббота и воскресенье ВСЕГДА считаются выходными днями.\n";
+        $context .= "2. Официальные праздничные дни (указаны выше) ВСЕГДА считаются выходными днями.\n";
+        $context .= "3. В эти дни действуют цены выходного дня. В остальные (пн-чт) - цены будних дней.\n";
+
+        $context .= "\nИСПОЛЬЗУЙ ЭТУ ИНФОРМАЦИЮ ПРИ ОБЩЕНИИ: \n";
+        $context .= "- Если сегодня/завтра праздник — поздравляй клиента.\n";
+        $context .= "- Если обещают дождь/снег — советуй одеться теплее или взять зонт.\n";
+        $context .= "- При расчете стоимости ОБЯЗАТЕЛЬНО проверяй день недели и наличие праздника в списке выше.\n";
+
+        return $context;
+    }
+
+    /**
+     * Получает динамически обученную базу знаний
+     */
+    private function getAiKnowledge(): string
+    {
+        $memories = AIMemory::all();
+        if ($memories->isEmpty()) {
+            return "Динамическая память пуста.\n";
+        }
+
+        $context = "";
+        foreach ($memories as $m) {
+            $status = $m->is_verified ? "" : "(требует уточнения)";
+            $context .= "- {$m->content} {$status}\n";
+        }
+        return $context;
     }
 
     public function failed(\Throwable $e): void

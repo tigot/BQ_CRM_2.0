@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AIAgentResource;
 use App\Models\AIAgent;
+use App\Models\AIMemory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -120,5 +121,40 @@ final class AIAgentController extends Controller
         } catch (\Exception $e) {
             return response()->json(['error' => $e->getMessage()], 500);
         }
+    }
+
+    public function getKnowledge(): JsonResponse
+    {
+        return response()->json(AIMemory::latest()->get());
+    }
+
+    public function storeKnowledge(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'content' => ['required', 'string'],
+            'category' => ['nullable', 'string'],
+        ]);
+
+        $memory = AIMemory::create([
+            'key' => 'manual_' . time(),
+            'content' => $data['content'],
+            'category' => $data['category'] ?? 'general',
+            'is_verified' => true,
+        ]);
+
+        return response()->json($memory, 201);
+    }
+
+    public function verifyKnowledge(int $id): JsonResponse
+    {
+        $memory = AIMemory::findOrFail($id);
+        $memory->update(['is_verified' => true]);
+        return response()->json($memory);
+    }
+
+    public function deleteKnowledge(int $id): JsonResponse
+    {
+        AIMemory::destroy($id);
+        return response()->json(['message' => 'Факт удален']);
     }
 }

@@ -36,7 +36,24 @@ export default function ChatPage() {
 
       // Автовыбор первого если ничего не выбрано
       if (!selectedIdRef.current && list.length > 0) {
-        setSelectedConversation(list[0])
+        const firstConv = list[0]
+        setSelectedConversation(firstConv)
+        // Автоматически помечаем первый подгруженный чат как прочитанный
+        if (firstConv.unreadCount > 0) {
+          convApi.markAsRead(firstConv.id).catch(() => {})
+          setConversationsList(prev => 
+            prev.map(c => c.id === firstConv.id ? { ...c, unreadCount: 0 } : c)
+          )
+        }
+      } else if (selectedIdRef.current) {
+        // Если чат уже выбран и в нем есть новые сообщения — помечаем как прочитанные
+        const currentConv = list.find(c => c.id === selectedIdRef.current)
+        if (currentConv && currentConv.unreadCount > 0) {
+          convApi.markAsRead(currentConv.id).catch(() => {})
+          setConversationsList(prev => 
+            prev.map(c => c.id === currentConv.id ? { ...c, unreadCount: 0 } : c)
+          )
+        }
       }
     } catch {
       // тихо

@@ -1,5 +1,6 @@
 'use client'
 
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -7,6 +8,7 @@ import { useAuth } from '@/lib/auth-context'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { conversations } from '@/lib/api'
 import {
   LayoutDashboard,
   Users as UsersIcon,
@@ -20,6 +22,7 @@ import {
   Smartphone,
   ChevronLeft,
   ChevronRight,
+  LifeBuoy,
 } from 'lucide-react'
 
 interface SidebarProps {
@@ -34,16 +37,36 @@ const navigation = [
   { name: 'Воронка', href: '/dashboard/pipeline', icon: Kanban },
   { name: 'Чаты', href: '/dashboard/chat', icon: MessageSquare },
   { name: 'AI агенты', href: '/dashboard/agents', icon: Bot },
+  { name: 'База знаний AI', href: '/dashboard/ai-knowledge', icon: Settings },
   { name: 'Рассылка', href: '/dashboard/broadcast', icon: MessageSquare },
   { name: 'Звонки', href: '/dashboard/calls', icon: Phone },
   { name: 'Телефония', href: '/dashboard/settings/sip', icon: Settings },
   { name: 'WhatsApp', href: '/dashboard/settings/whatsapp', icon: Smartphone },
   { name: 'Сотрудники', href: '/dashboard/users', icon: UsersIcon },
+  { name: 'Обратная связь', href: '/dashboard/feedback', icon: LifeBuoy },
 ]
 
 export function Sidebar({ collapsed, onCollapse }: SidebarProps) {
   const pathname = usePathname()
   const { user, logout } = useAuth()
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  useEffect(() => {
+    if (!user) return
+
+    const fetchCount = async () => {
+      try {
+        const res = await conversations.unreadCount()
+        setUnreadCount(res.count)
+      } catch (error) {
+        console.error('Failed to fetch unread count:', error)
+      }
+    }
+
+    fetchCount()
+    const interval = setInterval(fetchCount, 1000)
+    return () => clearInterval(interval)
+  }, [user])
 
   const initials = user?.name
     ?.split(' ')
@@ -121,12 +144,12 @@ export function Sidebar({ collapsed, onCollapse }: SidebarProps) {
               >
                 <item.icon className={cn('shrink-0', collapsed ? 'w-5 h-5' : 'w-5 h-5')} />
                 {!collapsed && <span>{item.name}</span>}
-                {isActive && item.href === '/dashboard/chat' && (
+                {item.href === '/dashboard/chat' && unreadCount > 0 && (
                   <span className={cn(
                     'ml-auto bg-primary text-primary-foreground text-xs font-bold rounded-full',
                     collapsed ? 'hidden' : 'px-2 py-0.5'
                   )}>
-                    3
+                    {unreadCount}
                   </span>
                 )}
               </Link>

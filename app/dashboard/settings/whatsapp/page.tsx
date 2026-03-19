@@ -1,300 +1,284 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Header } from '@/components/dashboard/header'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { toast } from 'sonner'
 import { 
-  Smartphone, 
-  RefreshCcw, 
-  Trash2, 
   Plus, 
-  Link as LinkIcon, 
-  Unlink, 
-  QrCode, 
+  Trash2, 
+  RefreshCw, 
   CheckCircle2, 
-  AlertCircle 
+  AlertCircle,
+  Smartphone,
+  QrCode,
+  Link2,
+  Power,
+  Loader2,
+  User,
+  Settings,
+  ShieldCheck
 } from 'lucide-react'
-import { whatsapp as whatsappApi } from '@/lib/api'
-import { WhatsAppAccount } from '@/lib/types'
-import { useAuth } from '@/lib/auth-context'
-import { useRouter } from 'next/navigation'
+import { whatsapp as api } from '@/lib/api'
+import { toast } from 'sonner'
+import type { WhatsAppAccount } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 
 export default function WhatsAppSettingsPage() {
-  const { user } = useAuth()
-  const router = useRouter()
+  const [items, setItems] = useState<WhatsAppAccount[]>([])
   const [loading, setLoading] = useState(true)
-  const [accounts, setAccounts] = useState<WhatsAppAccount[]>([])
-  const [showAddForm, setShowAddForm] = useState(false)
-  const [newAccount, setNewAccount] = useState({ name: '', phone: '' })
-  const [connectingId, setConnectingId] = useState<string | null>(null)
+  const [isAdding, setIsAdding] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newPhone, setNewPhone] = useState('')
+  const [selectedAccount, setSelectedAccount] = useState<WhatsAppAccount | null>(null)
+  const [isQrOpen, setIsQrOpen] = useState(false)
   const [qrCode, setQrCode] = useState<string | null>(null)
-  const [qrStatus, setQrStatus] = useState<string | null>(null)
+  const [qrLoading, setQrLoading] = useState(false)
 
   useEffect(() => {
-    if (!user) return
-    const isAdmin = ['super_admin', 'administrator', 'admin'].includes(user.role as string)
-    if (!isAdmin) {
-      router.push('/dashboard')
-      return
-    }
-    loadAccounts()
-  }, [user])
+    loadData()
+  }, [])
 
-  const loadAccounts = async () => {
+  const loadData = async () => {
     try {
-      const res = await whatsappApi.list()
-      setAccounts(res.data)
+      setLoading(true)
+      const data = await api.list()
+      setItems(data.data || [])
     } catch (err: any) {
-      toast.error('Ошибка при загрузке аккаунтов WhatsApp')
+      toast.error('Ошибка загрузки: ' + err.message)
     } finally {
       setLoading(false)
     }
   }
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setLoading(true)
+  const handleAdd = async () => {
+    if (!newName || !newPhone) {
+      toast.error('Заполните все поля')
+      return
+    }
     try {
-      await whatsappApi.create(newAccount)
-      toast.success('Аккаунт WhatsApp создан')
-      setShowAddForm(false)
-      setNewAccount({ name: '', phone: '' })
-      loadAccounts()
+      await api.create({ name: newName, phone: newPhone })
+      toast.success('Аккаунт добавлен')
+      setIsAdding(false)
+      setNewName('')
+      setNewPhone('')
+      loadData()
     } catch (err: any) {
-      toast.error('Ошибка: ' + err.message)
-    } finally {
-      setLoading(false)
+      toast.error('Ошибка добавления: ' + err.message)
     }
   }
 
   const handleConnect = async (id: string) => {
-    setConnectingId(id)
-    setQrCode(null)
     try {
-      await whatsappApi.connect(id)
-      startPollingQR(id)
+      setQrLoading(true)
+      setIsQrOpen(true)
+      const res = await api.connect(id) as any
+      if (res.qr) {
+        setQrCode(res.qr)
+      } else if (res.status === 'connected') {
+        toast.success('Уже подключено')
+        setIsQrOpen(false)
+        loadData()
+      }
     } catch (err: any) {
-      toast.error('Ошибка инициализации: ' + err.message)
-      setConnectingId(null)
+      toast.error('Ошибка подключения: ' + err.message)
+      setIsQrOpen(false)
+    } finally {
+      setQrLoading(false)
     }
   }
 
-  const startPollingQR = (id: string) => {
-    let attempts = 0
-    const interval = setInterval(async () => {
-      attempts++
-      try {
-        const res = await whatsappApi.getQR(id)
-        setQrStatus(res.status)
-        if (res.qr_code) {
-          setQrCode(res.qr_code)
-        }
-        if (res.status === 'connected') {
-          clearInterval(interval)
-          setConnectingId(null)
-          setQrCode(null)
-          toast.success('WhatsApp успешно подключен!')
-          loadAccounts()
-        }
-        if (attempts > 60) { // 2 минуты
-          clearInterval(interval)
-          setConnectingId(null)
-        }
-      } catch (err) {
-        // Игнорируем ошибки опроса
-      }
-    }, 2000)
-  }
-
   const handleDisconnect = async (id: string) => {
-    if (!confirm('Вы уверены, что хотите отключить WhatsApp?')) return
+    if (!confirm('Отключить аккаунт?')) return
     try {
-      await whatsappApi.disconnect(id)
-      toast.info('Аккаунт отключен')
-      loadAccounts()
+      await api.disconnect(id)
+      toast.success('Отключено')
+      loadData()
     } catch (err: any) {
-      toast.error('Ошибка при отключении: ' + err.message)
+      toast.error('Ошибка: ' + err.message)
     }
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Удалить этот аккаунт WhatsApp?')) return
+    if (!confirm('Удалить аккаунт из базы?')) return
     try {
-      await whatsappApi.delete(id)
-      toast.success('Аккаунт удален')
-      loadAccounts()
+      await api.delete(id)
+      toast.success('Удалено')
+      loadData()
     } catch (err: any) {
-      toast.error('Ошибка при удалении: ' + err.message)
+      toast.error('Ошибка: ' + err.message)
     }
-  }
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'connected':
-        return <Badge className="bg-emerald-500 hover:bg-emerald-600"><CheckCircle2 className="w-3 h-3 mr-1" />Подключен</Badge>
-      case 'disconnected':
-        return <Badge variant="secondary"><Unlink className="w-3 h-3 mr-1" />Отключен</Badge>
-      case 'connecting':
-        return <Badge variant="outline" className="animate-pulse"><RefreshCcw className="w-3 h-3 mr-1 animate-spin" />Инициализация</Badge>
-      case 'qr_required':
-        return <Badge variant="outline" className="bg-amber-100 text-amber-700 border-amber-200"><QrCode className="w-3 h-3 mr-1" />Ожидает сканирования</Badge>
-      default:
-        return <Badge variant="outline">{status}</Badge>
-    }
-  }
-
-  if (loading && accounts.length === 0) {
-    return <div className="p-8">Загрузка...</div>
   }
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Настройки WhatsApp</h1>
-          <p className="text-muted-foreground mt-1">
-            Подключите ваши номера WhatsApp для автоматизации и чатов.
-          </p>
+    <div className="flex flex-col h-full bg-background overflow-hidden">
+      <Header title="Настройки WhatsApp" />
+      <div className="flex-1 p-6 overflow-auto">
+        <div className="mb-8 flex justify-between items-center">
+          <div>
+            <h2 className="text-2xl font-bold tracking-tight">Подключения WhatsApp</h2>
+            <p className="text-muted-foreground text-sm font-medium">Управляйте вашими бизнес-номерами для автоматизации общения.</p>
+          </div>
+          <Dialog open={isAdding} onOpenChange={setIsAdding}>
+            <DialogTrigger asChild>
+              <Button className="gap-2">
+                <Plus className="w-4 h-4" />
+                Добавить номер
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[425px] dark:bg-slate-950 dark:border-slate-800">
+              <DialogHeader>
+                <DialogTitle>Новый WhatsApp номер</DialogTitle>
+                <DialogDescription>Введите название и номер телефона для идентификации.</DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid gap-2">
+                  <Label>Название (для системы)</Label>
+                  <Input 
+                    placeholder="Например: Отдел продаж" 
+                    value={newName} 
+                    onChange={e => setNewName(e.target.value)} 
+                    className="dark:bg-slate-900"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label>Номер телефона</Label>
+                  <Input 
+                    placeholder="77001234567" 
+                    value={newPhone} 
+                    onChange={e => setNewPhone(e.target.value)} 
+                    className="dark:bg-slate-900"
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setIsAdding(false)}>Отмена</Button>
+                <Button onClick={handleAdd}>Добавить анкету</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
-        {!showAddForm && (
-          <Button onClick={() => setShowAddForm(true)} className="gap-2">
-            <Plus className="w-4 h-4" />
-            Добавить номер
-          </Button>
-        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {items.map(item => (
+            <Card key={item.id} className="dark:bg-slate-950 dark:border-slate-800 shadow-sm border-slate-200/60 overflow-hidden group">
+              <CardHeader className="pb-4 border-b dark:border-slate-900/50">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className={cn(
+                      "w-10 h-10 rounded-xl flex items-center justify-center border transition-colors",
+                      item.status === 'connected' ? "bg-emerald-50 border-emerald-100 text-emerald-600 dark:bg-emerald-900/20 dark:border-emerald-800" : "bg-slate-50 border-slate-100 text-slate-400 dark:bg-slate-900 dark:border-slate-800"
+                    )}>
+                      <Smartphone className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base font-bold">{item.name}</CardTitle>
+                      <CardDescription className="font-mono text-[11px]">{item.phone}</CardDescription>
+                    </div>
+                  </div>
+                  <Badge variant={item.status === 'connected' ? 'secondary' : 'outline'} className={cn(
+                    "rounded-full px-2 text-[10px] font-bold uppercase tracking-wider",
+                    item.status === 'connected' ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400 border-none" : ""
+                  )}>
+                    {item.status === 'connected' ? 'В сети' : 'Отключен'}
+                  </Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-4 space-y-4">
+                 <div className="grid grid-cols-2 gap-2 text-[11px] font-bold text-muted-foreground uppercase tracking-widest">
+                    <div className="p-3 rounded-lg bg-slate-50/50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 flex flex-col items-center gap-1">
+                       <span className="text-slate-900 dark:text-white text-sm">Active</span>
+                       <span>Status</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-slate-50/50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 flex flex-col items-center gap-1">
+                       <span className="text-slate-900 dark:text-white text-sm">V.2.0</span>
+                       <span>System</span>
+                    </div>
+                 </div>
+
+                 <div className="flex gap-2">
+                    {item.status !== 'connected' ? (
+                      <Button className="flex-1 gap-2" size="sm" onClick={() => handleConnect(item.id)}>
+                        <QrCode className="w-4 h-4" />
+                        Подключить
+                      </Button>
+                    ) : (
+                      <Button className="flex-1 gap-2 border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-900/10" variant="outline" size="sm" onClick={() => handleDisconnect(item.id)}>
+                        <Power className="w-4 h-4" />
+                        Отключить
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive" onClick={() => handleDelete(item.id)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                 </div>
+              </CardContent>
+            </Card>
+          ))}
+
+          {items.length === 0 && !loading && (
+            <Card className="flex flex-col items-center justify-center p-12 text-center border-dashed border-2 dark:bg-slate-950/50">
+              <div className="w-16 h-16 rounded-full bg-slate-50 dark:bg-slate-900 flex items-center justify-center mb-4 text-slate-300">
+                <Smartphone className="w-8 h-8 opacity-20" />
+              </div>
+              <h3 className="font-bold mb-1">Нет подключений</h3>
+              <p className="text-sm text-muted-foreground mb-6">Добавьте ваш первый номер WhatsApp для начала работы.</p>
+              <Button onClick={() => setIsAdding(true)}>Добавить номер</Button>
+            </Card>
+          )}
+
+          {loading && (
+            <div className="col-span-full py-20 flex flex-col items-center justify-center gap-3">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <p className="text-sm text-muted-foreground font-medium">Загрузка данных...</p>
+            </div>
+          )}
+        </div>
       </div>
 
-      {showAddForm && (
-        <Card className="border-primary/50 bg-primary/5">
-          <CardHeader>
-            <CardTitle className="text-lg">Новый аккаунт WhatsApp</CardTitle>
-            <CardDescription>Укажите имя и номер телефона (в формате 77...</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="acc-name">Название</Label>
-                <Input 
-                  id="acc-name" 
-                  placeholder="Отдел продаж" 
-                  value={newAccount.name}
-                  onChange={e => setNewAccount({...newAccount, name: e.target.value})}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="acc-phone">Номер телефона</Label>
-                <Input 
-                  id="acc-phone" 
-                  placeholder="7707..." 
-                  value={newAccount.phone}
-                  onChange={e => setNewAccount({...newAccount, phone: e.target.value})}
-                  required
-                />
-              </div>
-              <div className="flex items-end gap-2">
-                <Button type="submit" className="flex-1">Добавить</Button>
-                <Button type="button" variant="outline" onClick={() => setShowAddForm(false)}>Отмена</Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
-
-      {connectingId && (
-        <Card className="border-amber-500 bg-amber-50 shadow-lg animate-in fade-in slide-in-from-top-4">
-          <CardContent className="pt-6">
-            <div className="flex flex-col items-center justify-center space-y-4 text-center">
-              {qrCode ? (
-                <>
-                  <div className="bg-white p-4 rounded-xl shadow-inner border-2 border-amber-200">
-                    <img src={qrCode} alt="WhatsApp QR Code" className="w-64 h-64" />
-                  </div>
-                  <div className="space-y-2">
-                    <h3 className="text-xl font-bold text-amber-900">Сканируйте QR-код</h3>
-                    <p className="text-sm text-amber-700 max-w-sm">
-                      Откройте WhatsApp на телефоне {'>'} Настройки {'>'} Связанные устройства {'>'} Привязка устройства
-                    </p>
-                  </div>
-                </>
+      <Dialog open={isQrOpen} onOpenChange={setIsQrOpen}>
+        <DialogContent className="sm:max-w-md dark:bg-slate-950 dark:border-slate-800">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold">Подключение WhatsApp</DialogTitle>
+            <DialogDescription>Отсканируйте QR-код в приложении WhatsApp на вашем телефоне.</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center justify-center py-6 gap-6">
+            <div className="relative p-4 bg-white rounded-2xl shadow-inner border border-slate-100 flex items-center justify-center min-h-[250px] min-w-[250px]">
+              {qrLoading ? (
+                <Loader2 className="w-10 h-10 animate-spin text-primary opacity-20" />
+              ) : qrCode ? (
+                <img src={qrCode} alt="WhatsApp QR Code" className="w-full h-full" />
               ) : (
-                <div className="py-12 flex flex-col items-center gap-4">
-                  <RefreshCcw className="w-12 h-12 text-amber-500 animate-spin" />
-                  <p className="font-medium text-amber-800">Генерация QR-кода...</p>
+                <div className="flex flex-col items-center text-center gap-2 text-muted-foreground">
+                  <AlertCircle className="w-10 h-10 opacity-20" />
+                  <p className="text-xs font-medium">Ошибка генерации кода</p>
                 </div>
               )}
-              <Button variant="ghost" onClick={() => setConnectingId(null)} className="text-amber-800 hover:bg-amber-100">
-                Закрыть
-              </Button>
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="grid gap-4">
-        {accounts.length === 0 ? (
-          <div className="text-center py-20 bg-muted/20 rounded-xl border-2 border-dashed">
-            <Smartphone className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-20" />
-            <h3 className="text-lg font-medium">Нет подключенных аккаунтов</h3>
-            <p className="text-muted-foreground mt-1">Добавьте свой первый номер WhatsApp для начала работы.</p>
+            <div className="space-y-3 w-full">
+               <div className="flex items-start gap-3 p-3 rounded-lg bg-blue-50/50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800">
+                  <ShieldCheck className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+                  <p className="text-xs font-medium text-blue-700 dark:text-blue-300 leading-relaxed">
+                     Используйте официальный клиент WhatsApp. Ваши данные защищены сквозным шифрованием.
+                  </p>
+               </div>
+               <Button className="w-full" variant="outline" onClick={() => setIsQrOpen(false)}>Отмена</Button>
+            </div>
           </div>
-        ) : (
-          accounts.map(acc => (
-            <Card key={acc.id} className="overflow-hidden">
-              <div className="flex flex-col md:flex-row p-6 items-center gap-6">
-                <div className="w-14 h-14 rounded-full bg-secondary flex items-center justify-center shrink-0">
-                  <Smartphone className="w-7 h-7 text-primary" />
-                </div>
-                <div className="flex-1 text-center md:text-left">
-                  <h3 className="font-bold text-lg">{acc.name}</h3>
-                  <p className="text-muted-foreground">{acc.phone}</p>
-                  <div className="mt-2 flex items-center justify-center md:justify-start gap-2">
-                    {getStatusBadge(acc.status)}
-                  </div>
-                </div>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {acc.status !== 'connected' ? (
-                    <Button 
-                      onClick={() => handleConnect(acc.id)} 
-                      className="bg-emerald-600 hover:bg-emerald-700"
-                      disabled={connectingId === acc.id}
-                    >
-                      Подключить
-                    </Button>
-                  ) : (
-                    <Button variant="outline" onClick={() => handleDisconnect(acc.id)}>
-                      Отключить
-                    </Button>
-                  )}
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(acc.id)} className="text-destructive">
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          ))
-        )}
-      </div>
-
-      <Card className="bg-blue-50 border-blue-100">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm flex items-center gap-2 text-blue-800">
-            <AlertCircle className="w-4 h-4" />
-            Важная информация
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm text-blue-700">
-          <ul className="list-disc pl-5 space-y-1">
-            <li>Для работы системы телефон должен быть подключен к интернету (рекомендуется).</li>
-            <li>Используйте только официальные версии WhatsApp.</li>
-            <li>Избегайте массовых рассылок по новым контактам во избежание блокировки номера.</li>
-          </ul>
-        </CardContent>
-      </Card>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

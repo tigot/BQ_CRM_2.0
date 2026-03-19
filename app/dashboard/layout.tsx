@@ -45,14 +45,14 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
       )}
       
       <Sheet open={isProfileOpen} onOpenChange={(open) => !open && closeProfile()}>
-        <SheetContent className="p-0 sm:max-w-[500px] flex flex-col h-full border-l-0 shadow-2xl">
-          <SheetHeader className="p-4 border-b bg-white/80 backdrop-blur-md sticky top-0 z-10">
+        <SheetContent className="p-0 sm:max-w-[500px] flex flex-col h-full border-l border-border shadow-2xl bg-background">
+          <SheetHeader className="p-4 border-b bg-background/80 backdrop-blur-md sticky top-0 z-10">
             <SheetTitle className="flex items-center gap-2 text-primary">
               <UserIcon className="w-5 h-5 text-primary" />
               Карточка контакта
             </SheetTitle>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto bg-slate-50">
+          <div className="flex-1 overflow-y-auto bg-muted/10">
             {profilePhone && <ClientProfileCard phone={profilePhone} />}
           </div>
         </SheetContent>

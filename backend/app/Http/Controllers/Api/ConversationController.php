@@ -173,6 +173,14 @@ final class ConversationController extends Controller
         return response()->json(['message' => 'Разговор завершён']);
     }
 
+    public function unreadCount(Request $request): JsonResponse
+    {
+        $count = Conversation::where('status', 'active')
+            ->sum('unread_count');
+            
+        return response()->json(['count' => $count]);
+    }
+
     /**
      * Входящий вебхук от WhatsApp сервиса
      */

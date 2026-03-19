@@ -71,28 +71,39 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-screen bg-background overflow-hidden transition-colors duration-300">
       <Header title="Дашборд" />
-      <div className="flex-1 overflow-auto p-6 space-y-6">
-        {/* KPI Cards */}
-        {stats && <KPICards stats={stats} />}
+      <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 scrollbar-thin scrollbar-thumb-primary/10 hover:scrollbar-thumb-primary/20">
+        {/* KPI Section - Compact rows */}
+        <div className="animate-in fade-in slide-in-from-top-4 duration-500">
+          {stats && <KPICards stats={stats} />}
+        </div>
 
-        {/* Main content grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Recent deals */}
-          <div className="lg:col-span-2">
-            <RecentDeals deals={recentDeals} />
+        {/* Bento Grid Layout */}
+        <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 items-start">
+          {/* Main Area (Left + Middle) */}
+          <div className="xl:col-span-3 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Recent deals */}
+              <div className="animate-in fade-in slide-in-from-left-4 duration-700 delay-100">
+                <RecentDeals deals={recentDeals} />
+              </div>
+              
+              {/* Active conversations */}
+              <div className="animate-in fade-in slide-in-from-right-4 duration-700 delay-200">
+                <ConversationPreview conversations={recentConversations} />
+              </div>
+            </div>
+
+            {/* AI Agent Status or something extra could go here if needed later */}
           </div>
           
-          {/* Activity feed */}
-          <div>
+          {/* Side Area (Activity Feed) */}
+          <div className="xl:col-span-1 h-full animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300">
             <ActivityFeed activities={recentActivities} />
           </div>
         </div>
-
-        {/* Active conversations */}
-        <ConversationPreview conversations={recentConversations} />
-      </div>
+      </main>
     </div>
   )
 }

@@ -196,6 +196,9 @@ export const conversations = {
     return apiFetch<{ data: import('./types').Conversation[] }>(`/conversations${qs}`)
   },
 
+  unreadCount: () =>
+    apiFetch<{ count: number }>('/conversations/unread-count'),
+
   get: (id: string) =>
     apiFetch<{ data: import('./types').Conversation }>(`/conversations/${id}`),
 
@@ -284,6 +287,25 @@ export const agents = {
 
   delete: (id: string) =>
     apiFetch(`/agents/${id}`, { method: 'DELETE' }),
+}
+
+// ── AI Knowledge ───────────────────────────────────────────────────────────
+
+export const aiKnowledge = {
+  list: () =>
+    apiFetch<any[]>('/ai/knowledge'),
+
+  create: (data: { content: string; category?: string }) =>
+    apiFetch<any>('/ai/knowledge', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  verify: (id: number) =>
+    apiFetch<any>(`/ai/knowledge/${id}/verify`, { method: 'POST' }),
+
+  delete: (id: number) =>
+    apiFetch(`/ai/knowledge/${id}`, { method: 'DELETE' }),
 }
 
 // ── Calls ──────────────────────────────────────────────────────────────────
@@ -386,4 +408,23 @@ export const usersArr = {
 
   roles: () =>
     apiFetch<{ data: { id: number; name: string }[] }>('/roles'),
+}
+
+// ── Feedback ───────────────────────────────────────────────────────────────
+
+export const feedback = {
+  list: () =>
+    apiFetch<any[]>('/feedback'),
+
+  create: (data: { type: string; content: string }) =>
+    apiFetch('/feedback', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, status: string) =>
+    apiFetch(`/feedback/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status }),
+    }),
 }

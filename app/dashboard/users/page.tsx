@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { cn } from '@/lib/utils'
 import { 
   Users as UsersIcon, 
   UserPlus, 
@@ -173,103 +174,130 @@ export default function UsersPage() {
   )
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50/50">
+    <div className="flex flex-col min-h-screen bg-background text-foreground transition-colors duration-300">
       <Header title="Управление пользователями" />
       
-      <main className="flex-1 p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="relative w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+      <main className="flex-1 p-4 md:p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input 
               placeholder="Поиск пользователей..." 
-              className="pl-9 bg-white"
+              className="pl-9 bg-card border-border"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <Button onClick={() => handleOpenModal()} className="bg-indigo-600 hover:bg-indigo-700">
+          <Button onClick={() => handleOpenModal()} className="w-full sm:w-auto bg-primary hover:bg-primary/90 text-primary-foreground">
             <UserPlus className="w-4 h-4 mr-2" />
             Добавить пользователя
           </Button>
         </div>
 
-        <Card className="border-none shadow-sm overflow-hidden">
-          <CardHeader className="bg-white border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <Shield className="w-5 h-5 text-indigo-500" />
+        <Card className="border border-border shadow-lg overflow-hidden bg-card/50 backdrop-blur-sm">
+          <CardHeader className="border-b border-border bg-muted/30">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Shield className="w-5 h-5 text-primary" />
+              </div>
               <div>
-                <CardTitle className="text-lg">Список сотрудников</CardTitle>
-                <CardDescription>Управление ролями и доступом к системе</CardDescription>
+                <CardTitle className="text-xl font-bold tracking-tight">Список сотрудников</CardTitle>
+                <CardDescription className="text-muted-foreground">Управление ролями и доступом к системе</CardDescription>
               </div>
             </div>
           </CardHeader>
-          <CardContent className="p-0 bg-white">
+          <CardContent className="p-0">
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
+              <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100">
-                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase">Имя / Email</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase">Роль</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase">Телефон</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase">Статус</th>
-                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase text-right">Действие</th>
+                  <tr className="bg-muted/50 border-b border-border">
+                    <th className="px-6 py-4 text-xs font-bold text-muted-foreground uppercase tracking-wider">Имя / Email</th>
+                    <th className="px-6 py-4 text-xs font-bold text-muted-foreground uppercase tracking-wider">Роль</th>
+                    <th className="px-6 py-4 text-xs font-bold text-muted-foreground uppercase tracking-wider">Телефон</th>
+                    <th className="px-6 py-4 text-xs font-bold text-muted-foreground uppercase tracking-wider">Статус</th>
+                    <th className="px-6 py-4 text-xs font-bold text-muted-foreground uppercase tracking-wider text-right">Действие</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-border">
                   {loading ? (
                     <tr>
-                      <td colSpan={5} className="px-6 py-20 text-center text-slate-500">
-                        <div className="flex flex-col items-center">
-                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 mb-4" />
-                          Загрузка пользователей...
+                      <td colSpan={5} className="px-6 py-24 text-center">
+                        <div className="flex flex-col items-center gap-4">
+                          <div className="relative">
+                            <div className="w-12 h-12 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <ShieldAlert className="w-5 h-5 text-primary/40" />
+                            </div>
+                          </div>
+                          <span className="text-muted-foreground font-medium animate-pulse">Загрузка пользователей...</span>
                         </div>
                       </td>
                     </tr>
                   ) : filteredUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-6 py-20 text-center text-slate-400">
-                        Пользователи не найдены
+                      <td colSpan={5} className="px-6 py-24 text-center">
+                        <div className="flex flex-col items-center gap-2">
+                          <Search className="w-8 h-8 text-muted-foreground/30" />
+                          <span className="text-muted-foreground">Пользователи не найдены</span>
+                        </div>
                       </td>
                     </tr>
                   ) : filteredUsers.map((u) => (
-                    <tr key={u.id} className="hover:bg-slate-50/50 transition-colors">
+                    <tr key={u.id} className="hover:bg-muted/30 transition-all duration-200 group">
                       <td className="px-6 py-4">
-                        <div className="font-medium text-slate-900">{u.name}</div>
-                        <div className="text-sm text-slate-500">{u.email}</div>
+                        <div className="font-semibold text-foreground group-hover:text-primary transition-colors">{u.name}</div>
+                        <div className="text-sm text-muted-foreground flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-primary/40" />
+                          {u.email}
+                        </div>
                       </td>
                       <td className="px-6 py-4">
                         {getRoleBadge(u.roles?.[0]?.name)}
                       </td>
-                      <td className="px-6 py-4 text-slate-600">
+                      <td className="px-6 py-4 text-muted-foreground font-medium">
                         {u.phone || '—'}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="flex flex-wrap gap-1 max-w-[200px]">
+                        <div className="flex flex-wrap gap-1.5 max-w-[240px]">
                           {u.is_active ? (
-                            <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-none px-1.5 py-0">Активен</Badge>
+                            <Badge className="bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border-emerald-500/20 px-2 py-0">Активен</Badge>
                           ) : (
-                            <Badge variant="secondary" className="px-1.5 py-0">Блок</Badge>
+                            <Badge variant="secondary" className="bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 border-rose-500/20 px-2 py-0">Блок</Badge>
                           )}
-                          {u.sip_enabled && <Badge variant="outline" className="px-1 py-0 text-[10px] border-indigo-200 text-indigo-600">SIP</Badge>}
-                          {u.whatsapp_enabled && <Badge variant="outline" className="px-1 py-0 text-[10px] border-green-200 text-green-600">WA</Badge>}
-                          {u.pipeline_enabled && <Badge variant="outline" className="px-1 py-0 text-[10px] border-amber-200 text-amber-600">PIPE</Badge>}
-                          {u.broadcast_enabled && <Badge variant="outline" className="px-1 py-0 text-[10px] border-purple-200 text-purple-600">MSG</Badge>}
-                          {u.dashboard_enabled && <Badge variant="outline" className="px-1 py-0 text-[10px] border-blue-200 text-blue-600">DASH</Badge>}
+                          <div className="flex gap-1">
+                            {u.sip_enabled && (
+                              <div className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500/10 text-indigo-500 border border-indigo-500/20" title="SIP">SIP</div>
+                            )}
+                            {u.whatsapp_enabled && (
+                              <div className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-green-500/10 text-green-500 border border-green-500/20" title="WhatsApp">WA</div>
+                            )}
+                            {u.pipeline_enabled && (
+                              <div className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-500 border border-amber-500/20" title="Pipeline">PIPE</div>
+                            )}
+                            {u.broadcast_enabled && (
+                              <div className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-500/10 text-purple-500 border border-purple-500/20" title="Broadcast">MSG</div>
+                            )}
+                          </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-right space-x-2">
+                      <td className="px-6 py-4 text-right space-x-1">
                         <Button 
                           variant="ghost" 
-                          size="sm" 
-                          className="text-slate-600"
+                          size="icon" 
+                          className="w-8 h-8 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10"
                           onClick={() => handleOpenModal(u)}
                         >
                           <Edit2 className="w-4 h-4" />
                         </Button>
                         <Button 
                           variant="ghost" 
-                          size="sm" 
-                          className={u.is_active ? "text-rose-500 hover:text-rose-600" : "text-green-500 hover:text-green-600"}
+                          size="icon" 
+                          className={cn(
+                            "w-8 h-8 rounded-full transition-colors",
+                            u.is_active 
+                              ? "text-muted-foreground hover:text-rose-500 hover:bg-rose-500/10" 
+                              : "text-muted-foreground hover:text-emerald-500 hover:bg-emerald-500/10"
+                          )}
                           onClick={() => handleToggleBlock(u.id)}
                           disabled={u.roles?.[0]?.name === 'super_admin' && currentUser?.role !== 'super_admin'}
                         >
@@ -285,56 +313,63 @@ export default function UsersPage() {
         </Card>
       </main>
 
-      {/* Modal */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-[425px] bg-card border-border">
           <form onSubmit={handleSubmit}>
             <DialogHeader>
-              <DialogTitle>{editingUser ? 'Изменить пользователя' : 'Создать пользователя'}</DialogTitle>
+              <DialogTitle className="text-2xl font-bold">{editingUser ? 'Изменить пользователя' : 'Создать пользователя'}</DialogTitle>
               <DialogDescription>
                 Укажите данные сотрудника и назначьте роль для доступа к системе.
               </DialogDescription>
             </DialogHeader>
-            <div className="grid gap-4 py-4">
+            <div className="grid gap-5 py-6">
               <div className="space-y-2">
-                <Label htmlFor="name">ФИО</Label>
+                <Label htmlFor="name" className="text-sm font-semibold">ФИО</Label>
                 <Input 
                   id="name" 
                   value={formData.name}
                   onChange={(e) => setFormData({...formData, name: e.target.value})}
+                  className="bg-background border-border"
+                  placeholder="Иван Иванов"
                   required 
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email" className="text-sm font-semibold">Email</Label>
                 <Input 
                   id="email" 
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData({...formData, email: e.target.value})}
+                  className="bg-background border-border"
+                  placeholder="name@bq.kz"
                   required 
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="password">{editingUser ? 'Новый пароль (оставьте пустым чтобы не менять)' : 'Пароль'}</Label>
+                <Label htmlFor="password" className="text-sm font-semibold">
+                  {editingUser ? 'Новый пароль' : 'Пароль'}
+                </Label>
                 <Input 
                   id="password" 
                   type="password"
                   value={formData.password}
                   onChange={(e) => setFormData({...formData, password: e.target.value})}
+                  className="bg-background border-border"
+                  placeholder={editingUser ? 'Оставьте пустым для сохранения' : 'Минимум 8 знаков'}
                   required={!editingUser}
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="role">Роль</Label>
+                <Label htmlFor="role" className="text-sm font-semibold">Роль</Label>
                 <Select 
                   value={formData.role_name}
                   onValueChange={(v) => setFormData({...formData, role_name: v})}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="bg-background border-border">
                     <SelectValue placeholder="Выберите роль" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="bg-card border-border">
                     {availableRoles.map(r => (
                       <SelectItem key={r.id} value={r.name}>
                         {r.name === 'super_admin' ? 'Super Admin' : 
@@ -345,52 +380,51 @@ export default function UsersPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-3 p-3 border rounded-lg bg-slate-50">
-                <Label className="text-xs font-bold text-slate-500 uppercase">Доступы к модулям</Label>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="flex items-center space-x-2">
-                    <input type="checkbox" id="sip_enabled" checked={formData.sip_enabled} onChange={(e) => setFormData({...formData, sip_enabled: e.target.checked})} />
-                    <Label htmlFor="sip_enabled" className="text-sm cursor-pointer">SIP Звонки</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input type="checkbox" id="wa_enabled" checked={formData.whatsapp_enabled} onChange={(e) => setFormData({...formData, whatsapp_enabled: e.target.checked})} />
-                    <Label htmlFor="wa_enabled" className="text-sm cursor-pointer">WhatsApp</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input type="checkbox" id="pipe_enabled" checked={formData.pipeline_enabled} onChange={(e) => setFormData({...formData, pipeline_enabled: e.target.checked})} />
-                    <Label htmlFor="pipe_enabled" className="text-sm cursor-pointer">Воронка</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input type="checkbox" id="bc_enabled" checked={formData.broadcast_enabled} onChange={(e) => setFormData({...formData, broadcast_enabled: e.target.checked})} />
-                    <Label htmlFor="bc_enabled" className="text-sm cursor-pointer">Рассылки</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input type="checkbox" id="cl_enabled" checked={formData.clients_enabled} onChange={(e) => setFormData({...formData, clients_enabled: e.target.checked})} />
-                    <Label htmlFor="cl_enabled" className="text-sm cursor-pointer">База клиентов</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input type="checkbox" id="ag_enabled" checked={formData.agents_enabled} onChange={(e) => setFormData({...formData, agents_enabled: e.target.checked})} />
-                    <Label htmlFor="ag_enabled" className="text-sm cursor-pointer">AI Агенты</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <input type="checkbox" id="dash_enabled" checked={formData.dashboard_enabled} onChange={(e) => setFormData({...formData, dashboard_enabled: e.target.checked})} />
-                    <Label htmlFor="dash_enabled" className="text-sm cursor-pointer">Дашборд</Label>
-                  </div>
+              <div className="space-y-4 p-4 rounded-xl border border-border bg-muted/20">
+                <div className="flex items-center gap-2 pb-2 border-b border-border/50">
+                  <Shield className="w-4 h-4 text-primary" />
+                  <Label className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Доступы к модулям</Label>
+                </div>
+                <div className="grid grid-cols-2 gap-y-3 gap-x-4">
+                  {[
+                    { id: 'sip_enabled', label: 'SIP Звонки' },
+                    { id: 'whatsapp_enabled', label: 'WhatsApp' },
+                    { id: 'pipeline_enabled', label: 'Воронка' },
+                    { id: 'broadcast_enabled', label: 'Рассылки' },
+                    { id: 'clients_enabled', label: 'База клиентов' },
+                    { id: 'agents_enabled', label: 'AI Агенты' },
+                    { id: 'dashboard_enabled', label: 'Дашборд' }
+                  ].map((item) => (
+                    <div key={item.id} className="flex items-center gap-2 group cursor-pointer">
+                      <input 
+                        type="checkbox" 
+                        id={item.id} 
+                        checked={(formData as any)[item.id]} 
+                        onChange={(e) => setFormData({...formData, [item.id]: e.target.checked})}
+                        className="w-4 h-4 rounded border-border bg-background text-primary focus:ring-primary/20 accent-primary"
+                      />
+                      <Label htmlFor={item.id} className="text-xs font-medium cursor-pointer group-hover:text-primary transition-colors">{item.label}</Label>
+                    </div>
+                  ))}
                 </div>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="phone">Телефон</Label>
+                <Label htmlFor="phone" className="text-sm font-semibold">Телефон</Label>
                 <Input 
                   id="phone" 
                   value={formData.phone}
                   onChange={(e) => setFormData({...formData, phone: e.target.value})}
+                  className="bg-background border-border"
+                  placeholder="+7 (___) ___-__-__"
                 />
               </div>
             </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>Отмена</Button>
-              <Button type="submit" className="bg-indigo-600 hover:bg-indigo-700">
-                {editingUser ? 'Сохранить изменения' : 'Создать сотрудника'}
+            <DialogFooter className="gap-2 sm:gap-0 border-t border-border pt-6">
+              <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)} className="hover:bg-muted font-medium">
+                Отмена
+              </Button>
+              <Button type="submit" className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold shadow-md shadow-primary/20">
+                {editingUser ? 'Сохранить' : 'Создать'}
               </Button>
             </DialogFooter>
           </form>

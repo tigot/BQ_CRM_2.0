@@ -65,6 +65,11 @@ class PermissionsSeeder extends Seeder
         ]);
 
         // 3. Назначаем роли существующим пользователям (из DatabaseSeeder)
+        $mainAdmin = User::where('email', 'admin@bqcrm.kz')->first();
+        if ($mainAdmin) {
+            $mainAdmin->assignRole('super_admin');
+        }
+
         $adminUser = User::where('email', 'admin@crm.kz')->first();
         if ($adminUser) {
             $adminUser->assignRole('super_admin');
@@ -75,9 +80,9 @@ class PermissionsSeeder extends Seeder
             $managerUser->assignRole('manager');
         }
         
-        $superUser = User::where('email', 'supervisor@crm.kz')->first(); // В базе был supervisor, сделаем его Administrator
-        if ($superUser) {
-            $superUser->assignRole('administrator');
+        $supervisor = User::where('email', 'supervisor@crm.kz')->first();
+        if ($supervisor) {
+            $supervisor->assignRole('administrator');
         }
     }
 }

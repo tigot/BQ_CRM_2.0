@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\SipConfigController;
 use App\Http\Controllers\Api\KcellController;
 use App\Http\Controllers\Api\BroadcastController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Controllers\Api\FeedbackController;
 
 /*
 |--------------------------------------------------------------------------
@@ -67,6 +68,7 @@ Route::prefix('v1')->group(function () {
         Route::post('deals/{deal}/notes', [DealController::class, 'addNote']);
 
         // Conversations & Messages
+        Route::get('conversations/unread-count', [ConversationController::class, 'unreadCount']);
         Route::get('conversations', [ConversationController::class, 'index']);
         Route::get('conversations/{conversation}', [ConversationController::class, 'show']);
         Route::get('conversations/{conversation}/messages', [ConversationController::class, 'messages']);
@@ -86,6 +88,12 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('agents', AIAgentController::class);
         Route::put('agents/{agent}/toggle', [AIAgentController::class, 'toggle']);
         Route::post('agents/{agent}/test', [AIAgentController::class, 'test']);
+        
+        // AI Knowledge
+        Route::get('ai/knowledge', [AIAgentController::class, 'getKnowledge']);
+        Route::post('ai/knowledge', [AIAgentController::class, 'storeKnowledge']);
+        Route::post('ai/knowledge/{id}/verify', [AIAgentController::class, 'verifyKnowledge']);
+        Route::delete('ai/knowledge/{id}', [AIAgentController::class, 'deleteKnowledge']);
 
         // Calls
         Route::apiResource('calls', CallController::class)->only(['index', 'store', 'show', 'update']);
@@ -109,5 +117,8 @@ Route::prefix('v1')->group(function () {
         Route::put('users/{user}', [UserController::class, 'update']);
         Route::put('users/{user}/toggle-block', [UserController::class, 'toggleBlock']);
         Route::get('roles', [UserController::class, 'getRoles']);
+        
+        // Feedback
+        Route::apiResource('feedback', FeedbackController::class);
     });
 });

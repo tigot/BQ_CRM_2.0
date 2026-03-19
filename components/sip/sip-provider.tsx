@@ -23,6 +23,7 @@ interface SipContextType {
   openProfile: (phone: string) => void
   closeProfile: () => void
   makeCall: (phone: string) => void
+  updateCallData: (data: Partial<Call>) => void
   error: string | null
 }
 
@@ -134,8 +135,10 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
         register: true,
         register_expires: 600,
         user_agent: 'BQ CRM 2.0 Agent',
-        session_timers: false, // Часто вызывает проблемы в браузерах
-      })
+        session_timers: false,
+        // @ts-ignore - JsSIP property
+        hack_ip_in_sdp: true,
+      } as any)
 
       ua.on('connected', () => {
         console.log('SIP: Подключено к WebSocket')
@@ -284,11 +287,11 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
           mediaStream: stream,
           mediaConstraints: { audio: true, video: false },
           pcConfig: {
-            iceServers: [
-              { urls: ['stun:stun.l.google.com:19302'] },
-              { urls: ['stun:stun1.l.google.com:19302'] }
-            ]
-          }
+            iceServers: [],
+            iceCandidatePoolSize: 0
+          },
+          // @ts-ignore
+          ice_gathering_timeout: 1000
         }
         
         try {
@@ -341,11 +344,11 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
           mediaStream: stream,
           mediaConstraints: { audio: true, video: false },
           pcConfig: {
-            iceServers: [
-              { urls: ['stun:stun.l.google.com:19302'] },
-              { urls: ['stun:stun1.l.google.com:19302'] }
-            ]
-          }
+            iceServers: [],
+            iceCandidatePoolSize: 0
+          },
+          // @ts-ignore
+          ice_gathering_timeout: 1000
         }
 
         const configuration = (uaRef.current as any).configuration
@@ -397,6 +400,10 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
     setProfilePhone(null)
   }
 
+  const updateCallData = (newData: Partial<Call>) => {
+    setCallData(prev => prev ? { ...prev, ...newData } : (newData as any))
+  }
+
   return (
     <SipContext.Provider value={{
       status, 
@@ -413,6 +420,7 @@ export function SipProvider({ children }: { children: React.ReactNode }) {
       openProfile,
       closeProfile,
       makeCall,
+      updateCallData,
       error
     }}>
       {children}

@@ -15,6 +15,23 @@ final class Message extends Model
         'status', 'media_url', 'media_type', 'timestamp',
     ];
 
+    protected static function booted()
+    {
+        static::created(function ($message) {
+            // Если пишет менеджер (не ИИ и не клиент)
+            if ($message->sender !== 'ai' && $message->sender !== 'client') {
+                // Получаем контекст (последний вопрос клиента в этом диалоге)
+                $lastClientMessage = $message->conversation->messages()
+                    ->where('sender', 'client')
+                    ->where('id', '<', $message->id)
+                    ->latest()
+                    ->first();
+                
+                \App\Jobs\TrainAIMemory::dispatch($message->content, $lastClientMessage?->content);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

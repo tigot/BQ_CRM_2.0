@@ -14,7 +14,7 @@ import { calls as callsApi } from '@/lib/api'
 import { toast } from 'sonner'
 
 export function CallPopup() {
-  const { activeCall, callData, answerCall, rejectCall, endCall, closePopup, openProfile, callState } = useSip()
+  const { activeCall, callData, updateCallData, answerCall, rejectCall, endCall, closePopup, openProfile, callState } = useSip()
   const [callDuration, setCallDuration] = useState(0)
   const [notes, setNotes] = useState('')
   const [isSavingNotes, setIsSavingNotes] = useState(false)
@@ -37,20 +37,39 @@ export function CallPopup() {
     return () => clearInterval(interval)
   }, [isCallActive, isEnded])
 
-  // Sync notes from callData
+  // Sync notes from callData initially
   useEffect(() => {
-    if (callData?.notes) {
-      setNotes(callData.notes)
-    } else {
-      setNotes('')
+    if (callData?.id) {
+      setNotes(callData.notes || '')
     }
   }, [callData?.id])
+
+  // Autosave notes
+  useEffect(() => {
+    if (!callData?.id || notes === (callData.notes || '')) return
+
+    const timer = setTimeout(async () => {
+      try {
+        setIsSavingNotes(true)
+        await callsApi.update(callData.id, { notes })
+        updateCallData({ notes }) // Sync with context
+        console.log('SIP: Заметка сохранена автоматически')
+      } catch (err) {
+        console.error('SIP: Ошибка автосохранения заметки', err)
+      } finally {
+        setIsSavingNotes(false)
+      }
+    }, 1500) // 1.5s debounce
+
+    return () => clearTimeout(timer)
+  }, [notes, callData?.id])
 
   const saveNotes = async () => {
     if (!callData?.id) return
     try {
       setIsSavingNotes(true)
       await callsApi.update(callData.id, { notes })
+      updateCallData({ notes })
       toast.success('Заметка сохранена')
     } catch (err) {
       toast.error('Ошибка сохранения')
@@ -82,14 +101,14 @@ export function CallPopup() {
   return (
     <div className="fixed bottom-6 right-6 z-50 animate-in slide-in-from-right-10 fade-in duration-300">
       <Card className={cn(
-        'w-80 shadow-2xl border transition-all overflow-hidden bg-white',
+        'w-80 shadow-2xl border transition-all overflow-hidden bg-card',
         isCallActive ? 'border-primary shadow-primary/20' : 
         isRinging ? 'border-primary animate-pulse-ring' : 
         'border-border'
       )}>
         <CardContent className="p-0">
           {/* Header */}
-          <div className="flex items-center justify-between p-3 border-b bg-muted/30">
+          <div className="flex items-center justify-between p-3 border-b bg-muted/50">
             <div className="flex items-center gap-2">
               <div className={cn(
                 "w-2 h-2 rounded-full",
@@ -108,7 +127,7 @@ export function CallPopup() {
             <Button
               variant="ghost"
               size="icon"
-              className="w-6 h-6 hover:bg-black/5 rounded-full"
+              className="w-6 h-6 hover:bg-black/5 dark:hover:bg-white/10 rounded-full"
               onClick={closePopup}
             >
               <X className="w-3.5 h-3.5" />
@@ -155,7 +174,7 @@ export function CallPopup() {
                   placeholder="О чем договорились?..." 
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="min-h-[70px] text-xs resize-none border-border focus-visible:ring-primary/20 bg-slate-50/50"
+                  className="min-h-[70px] text-xs resize-none border-border focus-visible:ring-primary/20 bg-muted/30"
                 />
               </div>
             )}
@@ -198,11 +217,11 @@ export function CallPopup() {
                 <Button 
                   variant="default" 
                   size="sm" 
-                  className="h-8 w-full text-xs font-bold"
+                  className="h-10 w-full text-xs font-bold bg-primary hover:bg-primary/90 shadow-md shadow-primary/20"
                   onClick={() => openProfile(phone)}
                 >
-                  <UserPlus className="w-3.5 h-3.5 mr-1.5" /> 
-                  {clientName === 'Неизвестный' ? 'Создать контакт' : 'Личные данные'}
+                  <UserPlus className="w-4 h-4 mr-2" /> 
+                  Карточка клиента
                 </Button>
 
                 <div className="grid grid-cols-2 gap-1.5">

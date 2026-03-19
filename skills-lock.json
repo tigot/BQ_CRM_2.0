@@ -20,6 +20,11 @@
       "source": "goncy/skills",
       "sourceType": "github",
       "computedHash": "a9f47e9fc0f23f5483005d59d488d8c38233165ee76828bf8f32082f8d6c256f"
+    },
+    "write-coding-standards-from-file": {
+      "source": "github/awesome-copilot",
+      "sourceType": "github",
+      "computedHash": "b87eddc73b6f759bafb4956bbe69838a961e0fd927145f612c4694d2cc65e07a"
     }
   }
 }

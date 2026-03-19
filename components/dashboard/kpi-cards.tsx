@@ -32,30 +32,27 @@ interface KPICardProps {
 
 function KPICard({ title, value, subtitle, icon, trend, className }: KPICardProps) {
   return (
-    <Card className={cn('relative overflow-hidden', className)}>
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between">
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-muted-foreground">{title}</p>
-            <p className="text-3xl font-bold tracking-tight">{value}</p>
+    <Card className={cn('relative overflow-hidden bg-card/40 backdrop-blur-md border border-border/50 shadow-sm transition-all hover:shadow-md hover:border-primary/30 group', className)}>
+      <CardContent className="p-4 sm:p-5 font-sans">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1.5 flex-1 min-w-0">
+            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">{title}</p>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-2xl font-black text-foreground tracking-tighter truncate">{value}</span>
+              {trend && (
+                <div className={cn(
+                  'flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded-full',
+                  trend.isPositive ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'
+                )}>
+                  {trend.isPositive ? '+' : ''}{trend.value}%
+                </div>
+              )}
+            </div>
             {subtitle && (
-              <p className="text-sm text-muted-foreground">{subtitle}</p>
-            )}
-            {trend && (
-              <div className={cn(
-                'flex items-center gap-1 text-sm font-medium',
-                trend.isPositive ? 'text-green-600' : 'text-red-600'
-              )}>
-                {trend.isPositive ? (
-                  <TrendingUp className="w-4 h-4" />
-                ) : (
-                  <TrendingDown className="w-4 h-4" />
-                )}
-                <span>{trend.value}%</span>
-              </div>
+              <p className="text-[10px] font-medium text-muted-foreground truncate opacity-80">{subtitle}</p>
             )}
           </div>
-          <div className="p-3 rounded-xl bg-primary/10 text-primary">
+          <div className="p-2.5 rounded-xl bg-primary/5 text-primary border border-primary/10 group-hover:bg-primary group-hover:text-primary-foreground transition-all duration-300 shadow-inner">
             {icon}
           </div>
         </div>
@@ -74,7 +71,7 @@ export function KPICards({ stats }: KPICardsProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-3 sm:gap-4">
       <KPICard
         title="Всего лидов"
         value={stats.totalLeads}
