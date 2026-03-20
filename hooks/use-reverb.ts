@@ -48,11 +48,13 @@ export function useReverb({ userId, authToken }: UseReverbOptions) {
     // Не создавать дубликат соединения
     if (wsRef.current?.readyState === WebSocket.OPEN || wsRef.current?.readyState === WebSocket.CONNECTING) return
 
+    const reverbScheme = process.env.NEXT_PUBLIC_REVERB_SCHEME ?? (window.location.protocol === 'https:' ? 'https' : 'http')
+    const wsProtocol = reverbScheme === 'https' ? 'wss' : 'ws'
     const reverbKey  = process.env.NEXT_PUBLIC_REVERB_APP_KEY  ?? 'vaixbo93cdl2f998sqbj'
-    const reverbHost = process.env.NEXT_PUBLIC_REVERB_HOST ?? 'localhost'
-    const reverbPort = process.env.NEXT_PUBLIC_REVERB_PORT ?? '8080'
+    const reverbHost = process.env.NEXT_PUBLIC_REVERB_HOST || window.location.hostname
+    const reverbPort = process.env.NEXT_PUBLIC_REVERB_PORT ?? (reverbScheme === 'https' ? '443' : '8080')
 
-    const wsUrl = `ws://${reverbHost}:${reverbPort}/app/${reverbKey}?protocol=7&client=js&version=8.0&flash=false`
+    const wsUrl = `${wsProtocol}://${reverbHost}:${reverbPort}/app/${reverbKey}?protocol=7&client=js&version=8.0&flash=false`
 
     let ws: WebSocket
     try {
@@ -80,7 +82,11 @@ export function useReverb({ userId, authToken }: UseReverbOptions) {
           const connData = JSON.parse(msg.data)
           const socketId = connData.socket_id
           const channelName = `private-App.Models.User.${userId}`
-          const baseUrl = (process.env.NEXT_PUBLIC_API_URL ?? '').replace('/api/v1', '')
+          // Определяем базовый URL бекенда по текущему хосту
+          const apiUrl = process.env.NEXT_PUBLIC_API_URL
+          const baseUrl = apiUrl
+            ? apiUrl.replace('/api/v1', '')
+            : `${window.location.protocol}//${window.location.hostname}:8000`
 
           // Авторизуем канал у Laravel
           fetch(`${baseUrl}/broadcasting/auth`, {
@@ -107,7 +113,35 @@ export function useReverb({ userId, authToken }: UseReverbOptions) {
               )
             })
             .catch((err) => {
-              console.warn('[Reverb] Не удалось авторизовать канал:', err.message)
+              console.warn('[Reverb] Не удалось авторизовать канал пользователя:', err.message)
+            })
+
+          // Авторизуем канал private-whatsapp
+          fetch(`${baseUrl}/broadcasting/auth`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${authToken}`,
+            },
+            body: JSON.stringify({ socket_id: socketId, channel_name: 'private-whatsapp' }),
+          })
+            .then((r) => {
+              if (!r.ok) throw new Error(`Auth failed: ${r.status}`)
+              return r.json()
+            })
+            .then((authResp) => {
+              ws.send(
+                JSON.stringify({
+                  event: 'pusher:subscribe',
+                  data: {
+                    channel: 'private-whatsapp',
+                    auth: authResp.auth,
+                  },
+                })
+              )
+            })
+            .catch((err) => {
+              console.warn('[Reverb] Не удалось авторизовать канал private-whatsapp:', err.message)
             })
         }
 
@@ -125,6 +159,17 @@ export function useReverb({ userId, authToken }: UseReverbOptions) {
               onClick: () => router.push(`/dashboard/chat?conversation=${payload.conversationId}`),
             },
           })
+        }
+
+        // ── Обновление статуса WhatsApp (включая QR) ───
+        if (msg.event === 'whatsapp.status') {
+          const payload = typeof msg.data === 'string'
+            ? JSON.parse(msg.data)
+            : msg.data
+          // Используем account_id как основной идентификатор
+          window.dispatchEvent(new CustomEvent('whatsapp:status', { 
+            detail: { ...payload, id: payload.account_id || payload.id } 
+          }))
         }
 
       } catch {

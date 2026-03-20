@@ -2,7 +2,26 @@
  * API клиент для Laravel backend
  */
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'
+/**
+ * Автоопределение URL бекенда:
+ * 1. Если задана env-переменная NEXT_PUBLIC_API_URL — используем её
+ * 2. Иначе: берём хост текущей страницы (window.location.hostname) + порт 8000
+ *    Это позволяет развернуть проект на любом сервере без правки конфигурации
+ */
+function resolveApiBase(): string {
+  // Приоритет — явно заданная переменная окружения
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL
+  }
+  // На клиенте: используем относительный путь, чтобы прокси (NPM) мог направить запрос
+  if (typeof window !== 'undefined') {
+    return '/api/v1'
+  }
+  // SSR fallback (внутри docker-сети)
+  return 'http://app_backend:8000/api/v1'
+}
+
+const API_BASE = resolveApiBase()
 const TOKEN_KEY = 'crm_token'
 
 // ── Token helpers ──────────────────────────────────────────────────────────
@@ -38,6 +57,12 @@ export async function apiFetch<T>(
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers })
 
   if (!res.ok) {
+    if (res.status === 401) {
+      removeToken()
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login'
+      }
+    }
     const err = await res.json().catch(() => ({ message: 'Network error' }))
     throw new Error(err.message || `HTTP ${res.status}`)
   }
