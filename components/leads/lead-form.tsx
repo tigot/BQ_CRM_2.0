@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/select'
 import { FieldGroup, Field, FieldLabel } from '@/components/ui/field'
 import type { Lead, LeadSource } from '@/lib/types'
-import { auth } from '@/lib/api'
+import { auth, apiFetch } from '@/lib/api'
 
 interface LeadFormProps {
   lead?: Lead
@@ -40,14 +40,8 @@ export function LeadForm({ lead, onSubmit, onCancel }: LeadFormProps) {
   })
 
   useEffect(() => {
-    // Загружаем список менеджеров
-    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'}/users`, {
-      headers: {
-        Authorization: `Bearer ${localStorage.getItem('crm_token')}`,
-        Accept: 'application/json',
-      },
-    })
-      .then(r => r.json())
+    // Загружаем список менеджеров через centralized API-клиент
+    apiFetch<{ data: any[] }>('/users')
       .then(data => {
         const list = Array.isArray(data) ? data : data.data || []
         setManagers(list.map((u: any) => ({ id: String(u.id), name: u.name })))

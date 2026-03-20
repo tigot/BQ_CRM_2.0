@@ -15,5 +15,9 @@ next.user-config.*
 node_modules/
 .next/
 .DS_Store
+.wwebjs_auth
+.wwebjs_cache
 whatsapp-service/.wwebjs_auth
 whatsapp-service/.wwebjs_cache
+temp_old_sip.txt
+temp_old_sip2.txt

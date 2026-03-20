@@ -36,6 +36,32 @@ class WhatsAppManager {
       }
     }
 
+    // Очистка lock-файлов перед запуском (фикс для Docker/Puppeteer)
+    const fs = require('fs');
+    const path = require('path');
+    const sessionDir = path.join(process.cwd(), '.wwebjs_auth', `session-${accountId}`);
+    
+    // Агрессивно чистим все файлы блокировки Chromium (Singleton*)
+    if (fs.existsSync(sessionDir)) {
+      try {
+        const findAndRemoveLocks = (dir) => {
+          const files = fs.readdirSync(dir);
+          files.forEach(file => {
+            const fullPath = path.join(dir, file);
+            if (fs.lstatSync(fullPath).isDirectory()) {
+              findAndRemoveLocks(fullPath);
+            } else if (file.startsWith('Singleton')) {
+              fs.unlinkSync(fullPath);
+              console.log(`[WA:${accountId}] REMOVED STALE LOCK: ${file}`);
+            }
+          });
+        };
+        findAndRemoveLocks(sessionDir);
+      } catch (e) {
+        console.warn(`[WA:${accountId}] Could not thoroughly clean locks: ${e.message}`);
+      }
+    }
+
     const client = new Client({
       authStrategy: new LocalAuth({ clientId: String(accountId) }),
       puppeteer: {
@@ -46,6 +72,11 @@ class WhatsAppManager {
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
           '--disable-gpu',
+          '--no-first-run',
+          '--no-zygote',
+          '--single-process', // Снижает потребление RAM в контейнере
+          '--disable-extensions',
+          '--disable-software-rasterizer',
         ],
       },
     });
@@ -147,7 +178,7 @@ class WhatsAppManager {
     });
 
     this.clients.set(accountId, client);
-    client.initialize(); // Non-blocking!
+    await client.initialize();
   }
 
   /**

@@ -1,3 +1,4 @@
+# docker-compose.yml — локальная сборка и тестирование
 services:
   app_db:
     image: mysql:8.0
@@ -10,9 +11,8 @@ services:
       - "3306:3306"
     volumes:
       - db_data:/var/lib/mysql
-    # Остановка базы для корректного запуска
     healthcheck:
-      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-proot" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -27,17 +27,59 @@ services:
       app_db:
         condition: service_healthy
     volumes:
-      - ./backend:/var/www
+      - backend_storage:/var/www/storage
     environment:
+      APP_NAME: "BQ CRM"
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: "base64:JoMSp3s52hO4UVkPkigUiaoctHZCtzTiVUVAHv7nQU4="
+      APP_URL: http://0.0.0.0:8000
+      APP_LOCALE: ru
+      APP_FALLBACK_LOCALE: ru
+      # --- Database ---
       DB_CONNECTION: mysql
       DB_HOST: app_db
       DB_PORT: 3306
       DB_DATABASE: bq_crm
       DB_USERNAME: root
       DB_PASSWORD: root
-      APP_URL: http://localhost:8000
+      # --- Session & Cache ---
+      SESSION_DRIVER: database
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      BROADCAST_CONNECTION: reverb
+      # --- AI Keys ---
+      GEMINI_API_KEY: "AIzaSyAUQrzYfNWLYYSOVIMqitM2qy7j_qUE5q4"
+      GEMINI_API_MODEL: "gemini-2.5-flash"
+      OPENAI_API_KEY: "sk-your-key-here"
+      OPENAI_DEFAULT_MODEL: "gpt-4o-mini"
+      # --- WhatsApp ---
+      WHATSAPP_SERVICE_URL: http://app_whatsapp:3001
+      WHATSAPP_SERVICE_SECRET: "whatsapp_internal_secret_change_me"
+      # --- CORS ---
+      FRONTEND_URL: "http://localhost:3000"
+      SANCTUM_STATEFUL_DOMAINS: "localhost:3000,127.0.0.1:3000,localhost:8000,127.0.0.1:8000"
+      # --- Reverb WebSocket ---
+      REVERB_APP_ID: "783059"
+      REVERB_APP_KEY: "vaixbo93cdl2f998sqbj"
+      REVERB_APP_SECRET: "lmtlmpqt5opjyjlrgogt"
+      REVERB_HOST: "0.0.0.0"
+      REVERB_PORT: 8080
+      REVERB_SCHEME: http
+      # --- Kcell ---
+      KCELL_API_URL: "https://balqaragai.vpbx.kcell.kz/crmapi/v1"
+      KCELL_API_KEY: "cc9e7e86-abc6-4469-a2f4-df3baed8937d"
+      # --- Mail ---
+      MAIL_MAILER: log
     ports:
       - "8000:8000"
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   app_whatsapp:
     build:
@@ -46,17 +88,15 @@ services:
     container_name: bq_whatsapp
     restart: always
     depends_on:
-      - app_backend
+      app_backend:
+        condition: service_healthy
     environment:
       LARAVEL_API_URL: http://app_backend:8000/api/v1
-      WHATSAPP_SECRET: my_strong_secret_key
-      # Передаем путь к установленному системному chromium
+      WHATSAPP_SECRET: "whatsapp_internal_secret_change_me"
       PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
     volumes:
-      - ./whatsapp-service:/usr/src/app
-      - /usr/src/app/node_modules
-      - ./whatsapp-service/.wwebjs_auth:/usr/src/app/.wwebjs_auth
-      - ./whatsapp-service/.wwebjs_cache:/usr/src/app/.wwebjs_cache
+      - ./.wwebjs_auth:/usr/src/app/.wwebjs_auth
+      - ./.wwebjs_cache:/usr/src/app/.wwebjs_cache
     ports:
       - "3001:3001"
 
@@ -67,14 +107,13 @@ services:
     container_name: bq_frontend
     restart: always
     depends_on:
-      - app_backend
+      app_backend:
+        condition: service_healthy
     ports:
       - "3000:3000"
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000/api
-    # Включаем монтирование исходного кода для dev-режима (если нужно), но собираем через build.
-    # volumes:
-    #   - ./:/usr/app
+      HOSTNAME: "0.0.0.0"
 
 volumes:
   db_data:
+  backend_storage:

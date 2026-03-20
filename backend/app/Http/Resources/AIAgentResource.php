@@ -17,7 +17,7 @@ final class AIAgentResource extends JsonResource
             'description' => $this->description,
             'role' => $this->role,
             'systemPrompt' => $this->system_prompt,
-            'knowledgeBase' => $this->knowledge_base ?? [],
+            'knowledgeBase' => $this->knowledge_base ?? '',
             'triggers' => $this->triggers ?? [],
             'isActive' => $this->is_active,
             'assignedWhatsAppIds' => array_map('strval', $this->assigned_whatsapp_ids ?? []),

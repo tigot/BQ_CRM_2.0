@@ -1,6 +1,16 @@
 node_modules
 .next
 .git
+.gitignore
+.agents
+.dockerignore
+*.md
+temp_old_sip*.txt
+whatsapp-service/.wwebjs_auth
+whatsapp-service/.wwebjs_cache
+whatsapp-service/node_modules
+backend/vendor
+backend/node_modules
+backend/storage/logs/*.log
 .wwebjs_auth
 .wwebjs_cache
-vendor

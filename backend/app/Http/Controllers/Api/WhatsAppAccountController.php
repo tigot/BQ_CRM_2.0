@@ -66,7 +66,9 @@ final class WhatsAppAccountController extends Controller
 
     public function connect(WhatsAppAccount $whatsappAccount): JsonResponse
     {
+        \Illuminate\Support\Facades\Log::info('WhatsApp connect triggered', ['account_id' => $whatsappAccount->id]);
         $result = $this->whatsAppService->initSession($whatsappAccount->id);
+        \Illuminate\Support\Facades\Log::info('WhatsApp service result', ['result' => $result]);
 
         $whatsappAccount->update(['status' => 'connecting']);
 

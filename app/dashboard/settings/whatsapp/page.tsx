@@ -41,10 +41,38 @@ export default function WhatsAppSettingsPage() {
   const [isQrOpen, setIsQrOpen] = useState(false)
   const [qrCode, setQrCode] = useState<string | null>(null)
   const [qrLoading, setQrLoading] = useState(false)
+  const [activeQrAccountId, setActiveQrAccountId] = useState<string | null>(null)
 
   useEffect(() => {
     loadData()
   }, [])
+
+  useEffect(() => {
+    const handleStatus = (e: Event) => {
+      const customEvent = e as CustomEvent
+      const data = customEvent.detail
+      
+      // Обновляем список, если статус поменялся
+      setItems(prev => prev.map(item => 
+        item.id === data.id ? { ...item, status: data.status } : item
+      ))
+
+      // Если сейчас открыт диалог для этого аккаунта и пришел qrCode
+      if (activeQrAccountId === data.id) {
+        if (data.qr_code) {
+          setQrCode(data.qr_code)
+          setQrLoading(false)
+        }
+        if (data.status === 'connected') {
+          toast.success('Успешное подключение!')
+          setIsQrOpen(false)
+        }
+      }
+    }
+
+    window.addEventListener('whatsapp:status', handleStatus)
+    return () => window.removeEventListener('whatsapp:status', handleStatus)
+  }, [activeQrAccountId])
 
   const loadData = async () => {
     try {
@@ -79,6 +107,7 @@ export default function WhatsAppSettingsPage() {
     try {
       setQrLoading(true)
       setIsQrOpen(true)
+      setActiveQrAccountId(id)
       const res = await api.connect(id) as any
       if (res.qr) {
         setQrCode(res.qr)
@@ -90,8 +119,7 @@ export default function WhatsAppSettingsPage() {
     } catch (err: any) {
       toast.error('Ошибка подключения: ' + err.message)
       setIsQrOpen(false)
-    } finally {
-      setQrLoading(false)
+      setActiveQrAccountId(null)
     }
   }
 
@@ -261,7 +289,10 @@ export default function WhatsAppSettingsPage() {
       </div>
 
       {/* QR Code Dialog */}
-      <Dialog open={isQrOpen} onOpenChange={setIsQrOpen}>
+      <Dialog open={isQrOpen} onOpenChange={(v) => {
+        setIsQrOpen(v)
+        if (!v) setActiveQrAccountId(null)
+      }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Подключение WhatsApp</DialogTitle>

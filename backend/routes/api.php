@@ -27,6 +27,9 @@ use App\Http\Controllers\Api\ClientProfileController;
 Route::prefix('v1')->group(function () {
 
     // ── Public routes ──────────────────────────────────────────────────
+    Route::get('health', function() {
+        return response()->json(['status' => 'ok', 'time' => now()]);
+    });
     Route::post('auth/login', [AuthController::class, 'login']);
 
     // WhatsApp / SIP webhooks (аутентификация по секрету в заголовке)

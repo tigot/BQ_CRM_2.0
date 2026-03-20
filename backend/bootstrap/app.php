@@ -9,10 +9,13 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
-        channels: __DIR__.'/../routes/channels.php',
         health: '/up',
         apiPrefix: 'api',
     )
+    /*->withBroadcasting(
+        __DIR__.'/../routes/channels.php',
+        ['middleware' => ['api', 'auth:sanctum']],
+    )*/
     ->withSchedule(function (\Illuminate\Console\Scheduling\Schedule $schedule) {
         $schedule->command('kcell:sync')->everyFifteenMinutes();
         $schedule->command('app:sync-holidays')->daily();
@@ -22,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Исключить все API роуты из CSRF (токен авторизация через Sanctum)
         $middleware->validateCsrfTokens(except: [
             'api/*',
+            'broadcasting/*',
         ]);
 
         $middleware->alias([

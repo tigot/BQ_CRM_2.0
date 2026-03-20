@@ -1,15 +1,47 @@
-FROM node:22-slim
+# ── Stage 1: Сборка ─────────────────────────────────────────────
+FROM node:22-slim AS builder
 
 WORKDIR /usr/app
 
-COPY package*.json ./
-RUN npm install
+# Установка зависимостей (кэширование слоя)
+COPY package.json package-lock.json ./
+RUN npm ci --prefer-offline
 
+# Копируем исходный код
 COPY . .
 
-# Собираем production-билд Next.js
-ENV NEXT_PUBLIC_API_URL=http://localhost:8000/api
-RUN npm run build 
+# Передаем переменные для Next.js во время сборки
+ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_REVERB_APP_KEY
+ARG NEXT_PUBLIC_REVERB_HOST
+ARG NEXT_PUBLIC_REVERB_PORT
+ARG NEXT_PUBLIC_REVERB_SCHEME
+
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_REVERB_APP_KEY=$NEXT_PUBLIC_REVERB_APP_KEY
+ENV NEXT_PUBLIC_REVERB_HOST=$NEXT_PUBLIC_REVERB_HOST
+ENV NEXT_PUBLIC_REVERB_PORT=$NEXT_PUBLIC_REVERB_PORT
+ENV NEXT_PUBLIC_REVERB_SCHEME=$NEXT_PUBLIC_REVERB_SCHEME
+
+# Сборка
+RUN npm run build
+
+# ── Stage 2: Production образ ───────────────────────────────────
+FROM node:22-slim AS runner
+
+WORKDIR /usr/app
+
+ENV NODE_ENV=production
+ENV HOSTNAME="0.0.0.0"
+
+# Копируем только необходимое для запуска
+COPY --from=builder /usr/app/package.json ./
+COPY --from=builder /usr/app/package-lock.json ./
+COPY --from=builder /usr/app/node_modules ./node_modules
+COPY --from=builder /usr/app/.next ./.next
+COPY --from=builder /usr/app/public ./public
+COPY --from=builder /usr/app/next.config.mjs ./
 
 EXPOSE 3000
+
 CMD ["npm", "start"]

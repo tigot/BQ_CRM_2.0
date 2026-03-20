@@ -128,7 +128,7 @@ export default function LoginPage() {
                   <Input
                     id="email"
                     type="email"
-                    placeholder="admin@crm.kz"
+                    placeholder="admin@bqcrm.kz"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -155,16 +155,7 @@ export default function LoginPage() {
                 {isLoading ? 'Вход...' : 'Войти'}
               </Button>
             </form>
-
-            <div className="mt-6 p-4 bg-muted rounded-lg">
-              <p className="text-sm text-muted-foreground mb-2">Тестовые аккаунты:</p>
-              <div className="space-y-1 text-xs font-mono">
-                <p><span className="text-muted-foreground">Админ:</span> admin@crm.kz / admin123</p>
-                <p><span className="text-muted-foreground">Менеджер:</span> manager@crm.kz / manager123</p>
-                <p><span className="text-muted-foreground">Руководитель:</span> supervisor@crm.kz / super123</p>
-              </div>
-            </div>
-          </CardContent>
+            </CardContent>
         </Card>
       </div>
     </div>

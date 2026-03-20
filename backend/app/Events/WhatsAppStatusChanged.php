@@ -19,16 +19,16 @@ final class WhatsAppStatusChanged implements ShouldBroadcast
 
     public function broadcastOn(): array
     {
-        return [new Channel('whatsapp')];
+        return [new \Illuminate\Broadcasting\PrivateChannel('whatsapp')];
     }
 
     public function broadcastWith(): array
     {
         return [
-            'id' => (string) $this->account->id,
+            'account_id' => (string) $this->account->id,
             'phone' => $this->account->phone,
             'status' => $this->account->status,
-            'qrCode' => $this->account->qr_code,
+            'qr_code' => $this->account->qr_code,
         ];
     }
 

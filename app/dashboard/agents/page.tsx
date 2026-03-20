@@ -263,7 +263,10 @@ export default function AgentsPage() {
                         <RoleIcon className="w-6 h-6" />
                       </div>
                       <div>
-                        <CardTitle className="text-base">{agent.name}</CardTitle>
+                        <div className="flex items-center gap-2">
+                          <CardTitle className="text-base">{agent.name}</CardTitle>
+                          <Badge variant="outline" className="text-[10px] font-mono opacity-50">ID: {agent.id}</Badge>
+                        </div>
                         <CardDescription className="text-xs">
                           {agent.description}
                         </CardDescription>
@@ -385,9 +388,10 @@ export default function AgentsPage() {
         <SheetContent className="w-full sm:max-w-2xl lg:max-w-3xl overflow-y-auto p-0 flex flex-col border-l border-border/50">
           <div className="p-6 border-b bg-muted/20">
             <SheetHeader>
-              <SheetTitle className="flex items-center gap-2 text-xl">
+              <SheetTitle className="flex items-center gap-3 text-xl">
                 <Bot className="w-5 h-5 text-primary" />
                 Настройки агента {selectedAgent?.name}
+                <Badge variant="secondary" className="font-mono text-[10px] bg-primary/10 text-primary">ID: {selectedAgent?.id}</Badge>
               </SheetTitle>
               <SheetDescription>
                 Точная калибровка личности, триггеров и базы знаний искусственного интеллекта.
@@ -398,10 +402,11 @@ export default function AgentsPage() {
             {selectedAgent && (
             <AgentSettings
               agent={selectedAgent}
+              allAgents={agents} // Передаем всех агентов для справочника
               whatsappAccounts={whatsappAccounts}
               onSave={async (updated) => {
+                setIsProcessing(updated.id)
                 try {
-                  // Трансформируем ключи для бэкенда
                   const payload = {
                     name: updated.name,
                     description: updated.description,
@@ -416,15 +421,18 @@ export default function AgentsPage() {
                   }
                   const res = await agentsApi.update(updated.id, payload as any)
                   const updatedAgent = (res as any).data || res
-                  setAgents(agents.map(a => a.id === updatedAgent.id ? updatedAgent : a))
+                  setAgents(prev => prev.map(a => a.id === updatedAgent.id ? updatedAgent : a))
                   setSelectedAgent(null)
                   toast({ title: "Настройки сохранены" })
                 } catch (err) {
+                  console.error('Save failed:', err)
                   toast({
                     variant: "destructive",
                     title: "Ошибка сохранения",
-                    description: "Не удалось обновить данные на сервере"
+                    description: "Убедитесь, что все поля заполнены. Ошибка: " + (err as any).message
                   })
+                } finally {
+                  setIsProcessing(null)
                 }
               }}
               onCancel={() => setSelectedAgent(null)}
@@ -523,11 +531,13 @@ function CreateAgentForm({
 
 function AgentSettings({
   agent,
+  allAgents = [],
   whatsappAccounts,
   onSave,
   onCancel,
 }: {
   agent: AIAgent
+  allAgents?: AIAgent[]
   whatsappAccounts: WhatsAppAccount[]
   onSave: (agent: AIAgent) => void
   onCancel: () => void
@@ -673,13 +683,28 @@ function AgentSettings({
                     <p className="text-[10px] opacity-70 italic font-mono">Stages: new, contacted, qualified, negotiation, won, lost</p>
                   </div>
 
-                  <div className="p-2 bg-muted/30 rounded border border-border/30">
-                    <p className="font-semibold text-primary mb-1">Деньги/Бюджет:</p>
-                    <code className="block bg-background p-1 mb-1 rounded text-[10px] select-all">БЮДЖЕТ: 25000</code>
-                    <p className="text-[10px] opacity-70">Устанавливает сумму в сделку.</p>
+                  <div className="p-2 bg-amber-500/10 rounded border border-amber-200/50">
+                    <p className="font-bold text-amber-600 mb-1 flex items-center justify-between">
+                      Роутинг (IDs):
+                      <span className="text-[10px] font-normal opacity-70">Copy ID to route</span>
+                    </p>
+                    <div className="space-y-1 mt-2">
+                       {allAgents.filter(a => a.id !== agent.id).map(a => (
+                         <div key={a.id} className="flex flex-col p-1.5 rounded bg-background border border-border/50 group">
+                           <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold truncate">{a.name}</span>
+                              <Badge variant="outline" className="text-[9px] font-mono group-hover:bg-primary group-hover:text-white transition-colors cursor-pointer" onClick={() => {
+                                navigator.clipboard.writeText(`ROUTE_TO: ${a.id}`);
+                              }}>ID: {a.id}</Badge>
+                           </div>
+                           <span className="text-[9px] text-muted-foreground truncate">{a.description}</span>
+                         </div>
+                       ))}
+                       {allAgents.length <= 1 && <p className="text-[9px] text-muted-foreground italic">Других агентов не найдено</p>}
+                    </div>
                   </div>
 
-                  <div className="p-2 bg-muted/30 rounded border border-border/30">
+                  <div className="p-2 bg-muted/30 rounded border border-border/30 text-[10px]">
                     <p className="font-semibold text-red-500 mb-1">Хендовер (Менеджеру):</p>
                     <code className="block bg-background p-1 mb-1 rounded text-[10px] select-all">ПЕРЕДАТЬ</code>
                     <p className="text-[10px] opacity-70 font-medium">Отключает ИИ и зовет человека.</p>

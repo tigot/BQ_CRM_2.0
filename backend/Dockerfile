@@ -1,6 +1,6 @@
-FROM php:8.4-cli
+FROM php:8.4-cli AS base
 
-# Установка системных зависимостей для сборки PHP-расширений
+# Системные зависимости
 RUN apt-get update && apt-get install -y \
     git \
     curl \
@@ -10,29 +10,41 @@ RUN apt-get update && apt-get install -y \
     zip \
     unzip \
     libzip-dev \
+    supervisor \
+    default-mysql-client \
     --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
-# Установка PHP расширений
+# PHP расширения
 RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip
 
-# Копируем Composer из официального образа
+# Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www
 
-# Сначала устанавливаем зависимости (кэширование)
+# Установка зависимостей (кэширование слоя)
 COPY composer.json composer.lock* ./
-RUN composer install --no-scripts --no-autoloader || echo 'No composer.lock'
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist
 
-# Копируем остальной код
+# Копируем код
 COPY . .
 
-# Оптимизируем загрузчик
-RUN composer install --optimize-autoloader
+# Оптимизация автозагрузки
+RUN composer install --no-dev --optimize-autoloader --prefer-dist
 
-# Права доступа (если нужно)
+# Права доступа
 RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache || true
+RUN chmod -R 775 /var/www/storage /var/www/bootstrap/cache || true
 
-EXPOSE 8000
-CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
+# Конфигурация Supervisor: запускает serve + queue worker + reverb
+COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+
+# Entrypoint: миграции при первом запуске
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+EXPOSE 8000 8080
+
+ENTRYPOINT ["entrypoint.sh"]
+CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

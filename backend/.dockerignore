@@ -1,0 +1,15 @@
+vendor
+node_modules
+.git
+.gitignore
+storage/logs/*.log
+tests
+phpunit.xml
+*.md
+.env.example
+clean_db.php
+export_seeds.php
+get_chat.php
+reset_agents.php
+test_gemini.php
+update_agents.php

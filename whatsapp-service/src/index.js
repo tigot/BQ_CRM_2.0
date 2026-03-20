@@ -39,37 +39,71 @@ app.listen(PORT, async () => {
 
 /**
  * При запуске сервиса — восстановить сессии всех активных аккаунтов
- * (у которых есть сохранённая LocalAuth сессия в .wwebjs_auth/)
  */
-async function restoreSessions() {
+async function restoreSessions(retryWait = 5000, maxRetries = 20) {
   const LARAVEL_URL = process.env.LARAVEL_API_URL || 'http://localhost:8000/api/v1';
   const WA_SECRET = process.env.WHATSAPP_SECRET || '';
+  const fs = require('fs');
+  const path = require('path');
 
-  try {
-    console.log('[WA] Восстановление сессий из Laravel...');
+  // Глобальная очистка всех "хвостов" Chromium перед запуском
+  const authDir = path.join(process.cwd(), '.wwebjs_auth');
+  if (fs.existsSync(authDir)) {
+    console.log('[WA] Очистка всех lock-файлов в .wwebjs_auth...');
+    const sweep = (dir) => {
+      try {
+        const files = fs.readdirSync(dir);
+        files.forEach(f => {
+          const p = path.join(dir, f);
+          if (fs.lstatSync(p).isDirectory()) sweep(p);
+          else if (f.startsWith('Singleton')) {
+            try { fs.unlinkSync(p); } catch (e) {}
+          }
+        });
+      } catch (e) {}
+    };
+    sweep(authDir);
+  }
 
-    const response = await axios.get(`${LARAVEL_URL}/whatsapp/internal/active-accounts`, {
-      headers: { 'X-Secret': WA_SECRET },
-      timeout: 5000,
-    });
+  let attempt = 0;
+  let accounts = [];
 
-    const accounts = response.data?.accounts ?? [];
-    console.log(`[WA] Найдено ${accounts.length} активных аккаунтов`);
+  while (attempt < maxRetries) {
+    try {
+      console.log(`[WA] Восстановление сессий из Laravel (попытка ${attempt + 1}/${maxRetries})...`);
 
-    for (const id of accounts) {
-      const sessionDir = require('path').join(
-        __dirname, '..', '.wwebjs_auth', `session-${id}`
-      );
-      const fs = require('fs');
-      if (fs.existsSync(sessionDir)) {
-        console.log(`[WA] Восстанавливаем сессию ${id}...`);
-        await WhatsAppManager.initSession(String(id));
-      } else {
-        console.log(`[WA] Нет сохранённой сессии для аккаунта ${id}, пропускаем`);
+      const response = await axios.get(`${LARAVEL_URL}/whatsapp/internal/active-accounts`, {
+        headers: { 'X-Secret': WA_SECRET },
+        timeout: 5000,
+      });
+
+      accounts = response.data?.accounts ?? [];
+      console.log(`[WA] ✅ Соединение установлено. Найдено ${accounts.length} активных аккаунтов`);
+      break; // Выход из цикла при успехе
+    } catch (err) {
+      attempt++;
+      console.warn(`[WA] ⚠️ Бэкенд не готов: ${err.message}`);
+      if (attempt >= maxRetries) {
+        console.error('[WA] ❌ Превышено количество попыток. Сервис запущен без активных сессий.');
+        return;
       }
+      await new Promise(r => setTimeout(r, retryWait));
     }
-  } catch (err) {
-    console.warn(`[WA] Не удалось восстановить сессии: ${err.message}`);
-    console.warn('[WA] Сервис работает без активных сессий. Подключите аккаунты через CRM.');
+  }
+
+  for (const id of accounts) {
+    const sessionDir = path.join(process.cwd(), '.wwebjs_auth', `session-${id}`);
+    if (fs.existsSync(sessionDir)) {
+      console.log(`[WA] Восстанавливаем сессию ${id}...`);
+      try {
+        await WhatsAppManager.initSession(String(id));
+        // Задержка 3с для снижения нагрузки на CPU (Chromium)
+        await new Promise(resolve => setTimeout(resolve, 3000));
+      } catch (e) {
+        console.error(`[WA] ❌ Ошибка восстановления сессии ${id}: ${e.message}`);
+      }
+    } else {
+      console.log(`[WA] Нет сохранённой сессии для аккаунта ${id}, пропускаем`);
+    }
   }
 }
