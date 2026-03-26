@@ -281,3 +281,24 @@ export interface BroadcastRecipient {
   sentAt?: string
   error?: string
 }
+
+// Quick Reply Types
+export interface QuickReply {
+  id: string
+  shortcode: string
+  title: string
+  content: string
+  category?: string
+}
+
+// Product Catalog Types
+export interface CatalogProduct {
+  id: string
+  name: string
+  description: string
+  price: number
+  currency: string
+  imageUrl?: string
+  inStock: boolean
+  category?: string
+}

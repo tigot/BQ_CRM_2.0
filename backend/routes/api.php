@@ -48,6 +48,9 @@ Route::prefix('v1')->group(function () {
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::put('auth/profile', [AuthController::class, 'updateProfile']);
 
+        // Upload
+        Route::post('upload', [\App\Http\Controllers\Api\UploadController::class, 'store']);
+
         // Dashboard
         Route::get('dashboard/stats', [DashboardController::class, 'stats']);
         Route::get('dashboard/activities', [DashboardController::class, 'activities']);

@@ -186,12 +186,27 @@ class WhatsAppManager {
    * @param {string} accountId
    * @param {string} chatId  формат: 77001234567@c.us
    * @param {string} message
+   * @param {string} [mediaUrl] Опциональный URL медиа (картинки, документа)
    */
-  async sendMessage(accountId, chatId, message) {
+  async sendMessage(accountId, chatId, message, mediaUrl = null) {
     const client = this.clients.get(accountId);
     if (!client) {
       throw new Error(`Session ${accountId} not found`);
     }
+
+    if (mediaUrl) {
+      try {
+        console.log(`[WA:${accountId}] Downloading media from ${mediaUrl}...`);
+        const media = await MessageMedia.fromUrl(mediaUrl, { unsafeMime: true });
+        console.log(`[WA:${accountId}] Sending media message to ${chatId}...`);
+        return await client.sendMessage(chatId, media, { caption: message || '' });
+      } catch (err) {
+        console.error(`[WA:${accountId}] Failed to download or send media:`, err.message);
+        // Fallback to strict text message if media parsing failed
+        return await client.sendMessage(chatId, message || mediaUrl);
+      }
+    }
+
     return await client.sendMessage(chatId, message);
   }
 

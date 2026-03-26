@@ -53,20 +53,26 @@ final class WhatsAppService
     }
 
     /**
-     * Отправить текстовое сообщение
+     * Отправить сообщение (текстовое или медиа)
      */
-    public function sendMessage(int|string $accountId, string $phone, string $message): bool
+    public function sendMessage(int|string $accountId, string $phone, string $message, ?string $mediaUrl = null): bool
     {
         try {
             // Форматировать номер для WhatsApp
             $chatId = $this->formatChatId($phone);
 
+            $payload = [
+                'chatId' => $chatId,
+                'message' => $message,
+            ];
+
+            if ($mediaUrl) {
+                $payload['mediaUrl'] = $mediaUrl;
+            }
+
             $response = Http::withHeaders($this->headers())
                 ->timeout(15)
-                ->post("{$this->baseUrl}/sessions/{$accountId}/send", [
-                    'chatId' => $chatId,
-                    'message' => $message,
-                ]);
+                ->post("{$this->baseUrl}/sessions/{$accountId}/send", $payload);
 
             if (!$response->successful()) {
                 Log::warning('WhatsApp send failed', [

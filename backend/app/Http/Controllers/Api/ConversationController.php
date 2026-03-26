@@ -99,31 +99,41 @@ final class ConversationController extends Controller
         }
 
         $data = $request->validate([
-            'content' => ['required', 'string'],
+            'content' => ['nullable', 'string'],
+            'media_url' => ['nullable', 'string'],
+            'media_type' => ['nullable', 'string'],
         ]);
+
+        if (empty($data['content']) && empty($data['media_url'])) {
+            return response()->json(['error' => 'content or media_url is required'], 422);
+        }
 
         // Создать сообщение в БД
         $message = Message::create([
             'conversation_id' => $conversation->id,
-            'content' => $data['content'],
+            'content' => $data['content'] ?? '',
             'from_me' => true,
             'sender' => 'manager',
             'sender_name' => $user->name,
             'manager_id' => $user->id,
             'status' => 'sent',
+            'media_url' => $data['media_url'] ?? null,
+            'media_type' => $data['media_type'] ?? null,
             'timestamp' => now(),
         ]);
 
         Log::info('[Chat] Message created in DB', ['message_id' => $message->id]);
 
         // Обновить последнее сообщение
-        $conversation->updateLastMessage($data['content']);
+        $lastMessageText = !empty($data['content']) ? $data['content'] : 'Медиа сообщение';
+        $conversation->updateLastMessage($lastMessageText);
 
         // Отправить через WhatsApp сервис СИНХРОННО (без очереди)
         $sent = app(\App\Services\WhatsAppService::class)->sendMessage(
             $conversation->whatsapp_account_id,
             $conversation->client_phone,
-            $data['content']
+            $data['content'] ?? '',
+            $data['media_url'] ?? null
         );
 
         if ($sent) {

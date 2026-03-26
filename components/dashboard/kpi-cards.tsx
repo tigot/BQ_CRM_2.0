@@ -55,7 +55,7 @@ function KPICard({ title, value, subtitle, icon, trend, className, href }: KPICa
               <p className="text-[10px] font-medium text-muted-foreground truncate opacity-80">{subtitle}</p>
             )}
           </div>
-          <div className="p-2.5 rounded-xl bg-primary/5 text-primary border border-primary/10 group-hover:bg-primary group-hover:text-primary-foreground transition-all duration-300 shadow-inner">
+          <div className="p-2 sm:p-2.5 rounded-xl bg-primary/5 text-primary border border-primary/10 group-hover:bg-primary group-hover:text-primary-foreground transition-all duration-300 shadow-inner shrink-0">
             {icon}
           </div>
         </div>
@@ -80,7 +80,7 @@ export function KPICards({ stats }: KPICardsProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-3 sm:gap-4">
+    <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-4 gap-3 sm:gap-4">
       <KPICard
         title="Всего лидов"
         value={stats.totalLeads}

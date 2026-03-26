@@ -145,7 +145,7 @@ function ChatContent() {
   }, [])
 
   // ── Отправка сообщения ─────────────────────────────────────────────────────
-  const handleSendMessage = useCallback(async (content: string) => {
+  const handleSendMessage = useCallback(async (content: string, mediaUrl?: string, mediaType?: 'image' | 'video' | 'audio' | 'document') => {
     if (!selectedConversation) return
 
     // Оптимистичное обновление
@@ -158,18 +158,20 @@ function ChatContent() {
       senderName: currentUser?.name ?? 'Менеджер',
       timestamp: new Date().toISOString(),
       status: 'sent',
+      mediaUrl,
+      mediaType,
     }
     setMessagesList((prev) => [...prev, optimistic])
     setConversationsList((prev) =>
       prev.map((c) =>
         c.id === selectedConversation.id
-          ? { ...c, lastMessage: content, lastMessageAt: new Date().toISOString() }
+          ? { ...c, lastMessage: content || 'Медиа сообщение', lastMessageAt: new Date().toISOString() }
           : c
       )
     )
 
     try {
-      const res = await convApi.sendMessage(selectedConversation.id, content)
+      const res = await convApi.sendMessage(selectedConversation.id, content, mediaUrl, mediaType)
       const saved: Message = (res as any).data ?? res
       // Заменяем оптимистичное на реальное
       setMessagesList((prev) =>

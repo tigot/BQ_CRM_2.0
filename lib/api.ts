@@ -67,8 +67,31 @@ export async function apiFetch<T>(
     throw new Error(err.message || `HTTP ${res.status}`)
   }
 
-  // 204 No Content
-  if (res.status === 204) return undefined as T
+  return res.json()
+}
+
+// ── Upload ─────────────────────────────────────────────────────────────────
+
+export const uploadMedia = async (file: File): Promise<{ url: string; internal_url: string; path: string }> => {
+  const token = getToken()
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const headers: HeadersInit = {
+    Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+
+  const res = await fetch(`${API_BASE}/upload`, {
+    method: 'POST',
+    headers,
+    body: formData,
+  })
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: 'Upload failed' }))
+    throw new Error(err.message || 'Upload failed')
+  }
 
   return res.json()
 }
@@ -236,10 +259,10 @@ export const conversations = {
       body: JSON.stringify(data),
     }),
 
-  sendMessage: (id: string, content: string) =>
+  sendMessage: (id: string, content: string | null = null, mediaUrl?: string, mediaType?: string) =>
     apiFetch<{ data: import('./types').Message }>(`/conversations/${id}/messages`, {
       method: 'POST',
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, media_url: mediaUrl, media_type: mediaType }),
     }),
 
   assignManager: (id: string, managerId: string) =>

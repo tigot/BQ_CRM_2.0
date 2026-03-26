@@ -255,19 +255,19 @@ export default function AgentsPage() {
               )}>
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-start gap-3 min-w-0 pr-2">
                       <div className={cn(
-                        'w-12 h-12 rounded-xl flex items-center justify-center',
+                        'w-12 h-12 rounded-xl flex items-center justify-center shrink-0',
                         roleColor
                       )}>
-                        <RoleIcon className="w-6 h-6" />
+                        <RoleIcon className="w-6 h-6 shrink-0" />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <CardTitle className="text-base">{agent.name}</CardTitle>
-                          <Badge variant="outline" className="text-[10px] font-mono opacity-50">ID: {agent.id}</Badge>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                          <CardTitle className="text-sm sm:text-base leading-tight break-words">{agent.name}</CardTitle>
+                          <Badge variant="outline" className="text-[9px] sm:text-[10px] font-mono opacity-50 shrink-0">ID: {agent.id}</Badge>
                         </div>
-                        <CardDescription className="text-xs">
+                        <CardDescription className="text-[10px] sm:text-xs leading-tight line-clamp-2">
                           {agent.description}
                         </CardDescription>
                       </div>
