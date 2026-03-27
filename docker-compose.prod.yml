@@ -1,11 +1,14 @@
+# docker-compose.prod.yml — продакшн деплой (ttml.ru)
+# Секреты хранятся в .env.prod на сервере (не коммитится в Git)
 services:
   app_db:
     image: mariadb:10.11
     container_name: bq_db
     restart: always
+    env_file: .env.prod
     environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: bq_crm
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
       MARIADB_CHARACTER_SET_SERVER: utf8mb4
       MARIADB_COLLATION_SERVER: utf8mb4_unicode_ci
     volumes:
@@ -13,7 +16,7 @@ services:
     ports:
       - "3306:3306"
     healthcheck:
-      test: [ "CMD", "mariadb-admin", "ping", "-h", "localhost", "-u", "root", "-proot" ]
+      test: [ "CMD", "mariadb-admin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -29,45 +32,57 @@ services:
     depends_on:
       app_db:
         condition: service_healthy
+    env_file: .env.prod
     environment:
-      APP_NAME: "BQ CRM"
-      APP_ENV: production
-      APP_DEBUG: "false"
-      APP_KEY: "base64:JoMSp3s52hO4UVkPkigUiaoctHZCtzTiVUVAHv7nQU4="
-      APP_URL: https://service.ttml.ru
-      APP_LOCALE: ru
-      APP_FALLBACK_LOCALE: ru
-      DB_CONNECTION: mysql
-      DB_HOST: app_db
-      DB_PORT: 3306
-      DB_DATABASE: bq_crm
-      DB_USERNAME: root
-      DB_PASSWORD: root
-      SESSION_DRIVER: database
-      CACHE_STORE: database
-      QUEUE_CONNECTION: database
-      BROADCAST_CONNECTION: reverb
-      GEMINI_API_KEY: "AIzaSyAUQrzYfNWLYYSOVIMqitM2qy7j_qUE5q4"
-      GEMINI_API_MODEL: "gemini-2.5-flash"
-      WHATSAPP_SERVICE_URL: http://app_whatsapp:3001
-      WHATSAPP_SERVICE_SECRET: "whatsapp_internal_secret_change_me"
-      FRONTEND_URL: "*"
-      # Reverb
-      REVERB_APP_ID: "8888"
-      REVERB_APP_KEY: "vaixbo93cdl2f998sqbj"
-      REVERB_APP_SECRET: "cmlscu0td4wwhgysw7z3"
-      REVERB_HOST: "0.0.0.0"
-      REVERB_PORT: "8080"
-      REVERB_SCHEME: "http"
-      REVERB_SERVER_HOST: "0.0.0.0"
-      REVERB_SERVER_PORT: "8080"
-      SESSION_DOMAIN: ".ttml.ru"
-      SANCTUM_STATEFUL_DOMAINS: "service.ttml.ru,crm.ttml.ru,*.ttml.ru"
+      APP_NAME: ${APP_NAME}
+      APP_ENV: ${APP_ENV}
+      APP_DEBUG: ${APP_DEBUG}
+      APP_KEY: ${APP_KEY}
+      APP_URL: ${APP_URL}
+      APP_LOCALE: ${APP_LOCALE}
+      APP_FALLBACK_LOCALE: ${APP_FALLBACK_LOCALE}
+      DB_CONNECTION: ${DB_CONNECTION}
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SESSION_DRIVER: ${SESSION_DRIVER}
+      CACHE_STORE: ${CACHE_STORE}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION}
+      BROADCAST_CONNECTION: ${BROADCAST_CONNECTION}
+      SESSION_DOMAIN: ${SESSION_DOMAIN}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_API_MODEL: ${GEMINI_API_MODEL}
+      WHATSAPP_SERVICE_URL: ${WHATSAPP_SERVICE_URL}
+      WHATSAPP_SERVICE_SECRET: ${WHATSAPP_SERVICE_SECRET}
+      FRONTEND_URL: ${FRONTEND_URL}
+      SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS}
+      REVERB_APP_ID: ${REVERB_APP_ID}
+      REVERB_APP_KEY: ${REVERB_APP_KEY}
+      REVERB_APP_SECRET: ${REVERB_APP_SECRET}
+      REVERB_HOST: ${REVERB_HOST}
+      REVERB_PORT: ${REVERB_PORT}
+      REVERB_SCHEME: ${REVERB_SCHEME}
+      REVERB_SERVER_HOST: ${REVERB_SERVER_HOST}
+      REVERB_SERVER_PORT: ${REVERB_SERVER_PORT}
+      KCELL_API_URL: ${KCELL_API_URL}
+      KCELL_API_KEY: ${KCELL_API_KEY}
+      MAIL_MAILER: ${MAIL_MAILER}
+      INTERNAL_APP_URL: ${INTERNAL_APP_URL}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      CORS_ALLOWED_PATTERN: ${CORS_ALLOWED_PATTERN}
     volumes:
       - backend_storage:/var/www/storage
     ports:
       - "8000:8000"
       - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   app_whatsapp:
     build:
@@ -77,11 +92,13 @@ services:
     container_name: bq_whatsapp
     restart: always
     depends_on:
-      - app_backend
+      app_backend:
+        condition: service_healthy
+    env_file: .env.prod
     environment:
-      LARAVEL_API_URL: http://app_backend:8000/api/v1
-      WHATSAPP_SECRET: "whatsapp_internal_secret_change_me"
-      PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
+      LARAVEL_API_URL: ${LARAVEL_API_URL}
+      WHATSAPP_SECRET: ${WHATSAPP_SECRET}
+      PUPPETEER_EXECUTABLE_PATH: ${PUPPETEER_EXECUTABLE_PATH}
     volumes:
       - whatsapp_auth:/usr/src/app/.wwebjs_auth
       - whatsapp_cache:/usr/src/app/.wwebjs_cache
@@ -93,25 +110,26 @@ services:
       context: .
       dockerfile: Dockerfile.frontend
       args:
-        NEXT_PUBLIC_API_URL: "https://service.ttml.ru/api/v1"
-        NEXT_PUBLIC_REVERB_APP_KEY: "vaixbo93cdl2f998sqbj"
-        NEXT_PUBLIC_REVERB_HOST: "service.ttml.ru"
-        NEXT_PUBLIC_REVERB_PORT: "443"
-        NEXT_PUBLIC_REVERB_SCHEME: "https"
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_REVERB_APP_KEY: ${NEXT_PUBLIC_REVERB_APP_KEY}
+        NEXT_PUBLIC_REVERB_HOST: ${NEXT_PUBLIC_REVERB_HOST}
+        NEXT_PUBLIC_REVERB_PORT: ${NEXT_PUBLIC_REVERB_PORT}
+        NEXT_PUBLIC_REVERB_SCHEME: ${NEXT_PUBLIC_REVERB_SCHEME}
     image: kulbaev/bq-crm-frontend:latest
     container_name: bq_frontend
     restart: always
     depends_on:
-      - app_backend
+      app_backend:
+        condition: service_healthy
     ports:
       - "3000:3000"
     environment:
       HOSTNAME: "0.0.0.0"
-      NEXT_PUBLIC_API_URL: "https://service.ttml.ru/api/v1"
-      NEXT_PUBLIC_REVERB_APP_KEY: "vaixbo93cdl2f998sqbj"
-      NEXT_PUBLIC_REVERB_HOST: "service.ttml.ru"
-      NEXT_PUBLIC_REVERB_PORT: "443"
-      NEXT_PUBLIC_REVERB_SCHEME: "https"
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_REVERB_APP_KEY: ${NEXT_PUBLIC_REVERB_APP_KEY}
+      NEXT_PUBLIC_REVERB_HOST: ${NEXT_PUBLIC_REVERB_HOST}
+      NEXT_PUBLIC_REVERB_PORT: ${NEXT_PUBLIC_REVERB_PORT}
+      NEXT_PUBLIC_REVERB_SCHEME: ${NEXT_PUBLIC_REVERB_SCHEME}
 
 volumes:
   db_data:

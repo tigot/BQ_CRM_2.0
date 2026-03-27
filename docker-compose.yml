@@ -1,18 +1,20 @@
 # docker-compose.yml — локальная сборка и тестирование
+# Секреты хранятся в .env.docker (не коммитится в Git)
 services:
   app_db:
     image: mysql:8.0
     container_name: bq_db
     restart: always
+    env_file: .env.docker
     environment:
-      MYSQL_DATABASE: bq_crm
-      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     ports:
       - "3306:3306"
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
-      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-proot" ]
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -28,49 +30,45 @@ services:
         condition: service_healthy
     volumes:
       - backend_storage:/var/www/storage
+    env_file: .env.docker
     environment:
-      APP_NAME: "BQ CRM"
-      APP_ENV: production
-      APP_DEBUG: "false"
-      APP_KEY: "base64:JoMSp3s52hO4UVkPkigUiaoctHZCtzTiVUVAHv7nQU4="
-      APP_URL: http://0.0.0.0:8000
-      APP_LOCALE: ru
-      APP_FALLBACK_LOCALE: ru
-      # --- Database ---
-      DB_CONNECTION: mysql
-      DB_HOST: app_db
-      DB_PORT: 3306
-      DB_DATABASE: bq_crm
-      DB_USERNAME: root
-      DB_PASSWORD: root
-      # --- Session & Cache ---
-      SESSION_DRIVER: database
-      CACHE_STORE: database
-      QUEUE_CONNECTION: database
-      BROADCAST_CONNECTION: reverb
-      # --- AI Keys ---
-      GEMINI_API_KEY: "AIzaSyAUQrzYfNWLYYSOVIMqitM2qy7j_qUE5q4"
-      GEMINI_API_MODEL: "gemini-2.5-flash"
-      OPENAI_API_KEY: "sk-your-key-here"
-      OPENAI_DEFAULT_MODEL: "gpt-4o-mini"
-      # --- WhatsApp ---
-      WHATSAPP_SERVICE_URL: http://app_whatsapp:3001
-      WHATSAPP_SERVICE_SECRET: "whatsapp_internal_secret_change_me"
-      # --- CORS ---
-      FRONTEND_URL: "http://localhost:3000"
-      SANCTUM_STATEFUL_DOMAINS: "localhost:3000,127.0.0.1:3000,localhost:8000,127.0.0.1:8000"
-      # --- Reverb WebSocket ---
-      REVERB_APP_ID: "783059"
-      REVERB_APP_KEY: "vaixbo93cdl2f998sqbj"
-      REVERB_APP_SECRET: "lmtlmpqt5opjyjlrgogt"
-      REVERB_HOST: "0.0.0.0"
-      REVERB_PORT: 8080
-      REVERB_SCHEME: http
-      # --- Kcell ---
-      KCELL_API_URL: "https://balqaragai.vpbx.kcell.kz/crmapi/v1"
-      KCELL_API_KEY: "cc9e7e86-abc6-4469-a2f4-df3baed8937d"
-      # --- Mail ---
-      MAIL_MAILER: log
+      APP_NAME: ${APP_NAME}
+      APP_ENV: ${APP_ENV}
+      APP_DEBUG: ${APP_DEBUG}
+      APP_KEY: ${APP_KEY}
+      APP_URL: ${APP_URL}
+      APP_LOCALE: ${APP_LOCALE}
+      APP_FALLBACK_LOCALE: ${APP_FALLBACK_LOCALE}
+      DB_CONNECTION: ${DB_CONNECTION}
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SESSION_DRIVER: ${SESSION_DRIVER}
+      CACHE_STORE: ${CACHE_STORE}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION}
+      BROADCAST_CONNECTION: ${BROADCAST_CONNECTION}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_API_MODEL: ${GEMINI_API_MODEL}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_DEFAULT_MODEL: ${OPENAI_DEFAULT_MODEL}
+      WHATSAPP_SERVICE_URL: ${WHATSAPP_SERVICE_URL}
+      WHATSAPP_SERVICE_SECRET: ${WHATSAPP_SERVICE_SECRET}
+      FRONTEND_URL: ${FRONTEND_URL}
+      SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS}
+      REVERB_APP_ID: ${REVERB_APP_ID}
+      REVERB_APP_KEY: ${REVERB_APP_KEY}
+      REVERB_APP_SECRET: ${REVERB_APP_SECRET}
+      REVERB_HOST: ${REVERB_HOST}
+      REVERB_PORT: ${REVERB_PORT}
+      REVERB_SCHEME: ${REVERB_SCHEME}
+      KCELL_API_URL: ${KCELL_API_URL}
+      KCELL_API_KEY: ${KCELL_API_KEY}
+      MAIL_MAILER: ${MAIL_MAILER}
+      INTERNAL_APP_URL: ${INTERNAL_APP_URL}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      CORS_ALLOWED_PATTERN: ${CORS_ALLOWED_PATTERN}
     ports:
       - "8000:8000"
       - "8080:8080"
@@ -90,10 +88,11 @@ services:
     depends_on:
       app_backend:
         condition: service_healthy
+    env_file: .env.docker
     environment:
-      LARAVEL_API_URL: http://app_backend:8000/api/v1
-      WHATSAPP_SECRET: "whatsapp_internal_secret_change_me"
-      PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
+      LARAVEL_API_URL: ${LARAVEL_API_URL}
+      WHATSAPP_SECRET: ${WHATSAPP_SECRET}
+      PUPPETEER_EXECUTABLE_PATH: ${PUPPETEER_EXECUTABLE_PATH}
     volumes:
       - ./.wwebjs_auth:/usr/src/app/.wwebjs_auth
       - ./.wwebjs_cache:/usr/src/app/.wwebjs_cache

@@ -8,8 +8,10 @@ __v0_jsx-dev-runtime.ts
 .vercel/
 next.user-config.*
 
-# Environment variables
+# Environment variables — реальные секреты (НЕ коммитить!)
 .env*.local
+.env.docker
+.env.prod
 
 # Common ignores
 node_modules/
@@ -19,5 +21,10 @@ node_modules/
 .wwebjs_cache
 whatsapp-service/.wwebjs_auth
 whatsapp-service/.wwebjs_cache
+
+# Временные файлы разработки
 temp_old_sip.txt
 temp_old_sip2.txt
+
+# SQLite dev-база
+backend/database/database.sqlite

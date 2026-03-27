@@ -351,18 +351,26 @@ export const agents = {
 
 // ── AI Knowledge ───────────────────────────────────────────────────────────
 
+export interface AIKnowledgeItem {
+  id: number
+  content: string
+  category?: string
+  is_verified: boolean
+  created_at: string
+}
+
 export const aiKnowledge = {
   list: () =>
-    apiFetch<any[]>('/ai/knowledge'),
+    apiFetch<AIKnowledgeItem[]>('/ai/knowledge'),
 
   create: (data: { content: string; category?: string }) =>
-    apiFetch<any>('/ai/knowledge', {
+    apiFetch<AIKnowledgeItem>('/ai/knowledge', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
   verify: (id: number) =>
-    apiFetch<any>(`/ai/knowledge/${id}/verify`, { method: 'POST' }),
+    apiFetch<AIKnowledgeItem>(`/ai/knowledge/${id}/verify`, { method: 'POST' }),
 
   delete: (id: number) =>
     apiFetch(`/ai/knowledge/${id}`, { method: 'DELETE' }),
@@ -379,13 +387,13 @@ export const calls = {
   get: (id: string) =>
     apiFetch<{ data: import('./types').Call }>(`/calls/${id}`),
 
-  create: (data: any) =>
+  create: (data: import('./types').CreateCallPayload) =>
     apiFetch<{ data: import('./types').Call }>('/calls', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
-  update: (id: string, data: any) =>
+  update: (id: string, data: import('./types').UpdateCallPayload) =>
     apiFetch<{ data: import('./types').Call }>(`/calls/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),
@@ -429,7 +437,7 @@ export const broadcasts = {
   get: (id: string) =>
     apiFetch<{ data: import('./types').Broadcast }>(`/broadcasts/${id}`),
 
-  create: (data: any) =>
+  create: (data: import('./types').CreateBroadcastPayload) =>
     apiFetch<{ data: import('./types').Broadcast }>('/broadcasts', {
       method: 'POST',
       body: JSON.stringify(data),
@@ -451,13 +459,13 @@ export const usersArr = {
   list: () =>
     apiFetch<{ data: import('./types').User[] }>('/users'),
 
-  create: (data: any) =>
+  create: (data: import('./types').CreateUserPayload) =>
     apiFetch<{ data: import('./types').User }>('/users', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
 
-  update: (id: string, data: any) =>
+  update: (id: string, data: import('./types').UpdateUserPayload) =>
     apiFetch<{ data: import('./types').User }>(`/users/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data),

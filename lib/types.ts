@@ -211,13 +211,8 @@ export interface SipConfig {
   isActive: boolean
 }
 
-export interface SIPConfig {
-  server: string
-  username: string
-  password: string
-  port: number
-  transport: 'ws' | 'wss'
-}
+/** @deprecated Используйте SipConfig */
+export type SIPConfig = Pick<SipConfig, 'server' | 'username' | 'password' | 'port' | 'transport'>
 
 // Activity Types
 export type ActivityType = 'lead_created' | 'deal_moved' | 'message_sent' | 'call_made' | 'note_added' | 'client_created'
@@ -301,4 +296,51 @@ export interface CatalogProduct {
   imageUrl?: string
   inStock: boolean
   category?: string
+}
+
+// ── Вспомогательные типы для API запросов ─────────────────────────────────
+
+export interface CreateCallPayload {
+  phone: string
+  direction: CallDirection
+  status: CallStatus
+  clientId?: string
+  leadId?: string
+  notes?: string
+  startedAt?: string
+}
+
+export interface UpdateCallPayload {
+  status?: CallStatus
+  duration?: number
+  recordingUrl?: string
+  notes?: string
+  endedAt?: string
+}
+
+export interface CreateBroadcastPayload {
+  name: string
+  message: string
+  whatsappAccountId: string
+  minInterval?: number
+  maxInterval?: number
+  recipients: { phone: string }[]
+}
+
+export interface CreateUserPayload {
+  name: string
+  email: string
+  password: string
+  role: UserRole
+  sip_enabled?: boolean
+  whatsapp_enabled?: boolean
+  pipeline_enabled?: boolean
+  broadcast_enabled?: boolean
+  clients_enabled?: boolean
+  agents_enabled?: boolean
+  dashboard_enabled?: boolean
+}
+
+export type UpdateUserPayload = Partial<Omit<CreateUserPayload, 'password'>> & {
+  password?: string
 }

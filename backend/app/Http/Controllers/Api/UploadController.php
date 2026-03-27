@@ -31,10 +31,12 @@ final class UploadController extends Controller
         $url = asset('storage/' . $path);
         
         // Внутренний роут для WhatsApp сервиса через Docker DNS
-        $internalUrl = 'http://app_backend:8000/storage/' . $path;
+        // Настраивается через INTERNAL_APP_URL (по умолчанию совпадает с APP_URL)
+        $internalBase = rtrim(env('INTERNAL_APP_URL', config('app.url')), '/');
+        $internalUrl  = $internalBase . '/storage/' . $path;
 
         return response()->json([
-            'url' => $url,
+            'url'          => $url,
             'internal_url' => $internalUrl,
             'path' => $path,
         ], 201);
