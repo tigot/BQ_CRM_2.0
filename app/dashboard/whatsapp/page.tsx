@@ -69,7 +69,7 @@ function QRDialog({
   account: WhatsAppAccount | null
   onClose: () => void
 }) {
-  const [qrData, setQrData] = useState<{ qr_code: string | null; status: string } | null>(null)
+  const [qrData, setQrData] = useState<{ qrCode: string | null; status: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [waitSeconds, setWaitSeconds] = useState(0)
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
@@ -132,10 +132,10 @@ function QRDialog({
             <div className="w-64 h-64 flex items-center justify-center">
               <Loader2 className="w-10 h-10 animate-spin text-muted-foreground" />
             </div>
-          ) : qrData?.qr_code ? (
+          ) : qrData?.qrCode ? (
             <div className="w-64 h-64 bg-white rounded-lg flex items-center justify-center border-4 border-white shadow-lg p-2">
-              {qrData.qr_code.startsWith('data:') ? (
-                <img src={qrData.qr_code} alt="QR код" className="w-full h-full object-contain" />
+              {qrData.qrCode.startsWith('data:') ? (
+                <img src={qrData.qrCode} alt="QR код" className="w-full h-full object-contain" />
               ) : (
                 <div className="text-xs text-center text-muted-foreground break-all p-2">
                   QR код получен, но не является изображением.<br />
@@ -498,20 +498,38 @@ export default function WhatsAppPage() {
                           Ожидание QR...
                         </Button>
                       ) : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="flex-1"
-                          disabled={isConnecting}
-                          onClick={() => handleReconnect(account)}
-                        >
-                          {isConnecting ? (
-                            <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                          ) : (
-                            <RefreshCw className="w-4 h-4 mr-1" />
-                          )}
-                          Переподключить
-                        </Button>
+                        <div className="flex flex-col gap-2 flex-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full"
+                            disabled={isConnecting}
+                            onClick={() => handleReconnect(account)}
+                          >
+                            {isConnecting ? (
+                              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                            ) : (
+                              <RefreshCw className="w-4 h-4 mr-1" />
+                            )}
+                            Переподключить
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="w-full text-xs"
+                            onClick={async () => {
+                              try {
+                                await whatsappApi.sync(account.id, 100)
+                                alert('Синхронизация запущена. Сообщения появятся в чате в течение нескольких минут.')
+                              } catch (e: any) {
+                                alert('Ошибка: ' + e.message)
+                              }
+                            }}
+                          >
+                            <RefreshCw className="w-3 h-3 mr-1" />
+                            Синхронизировать историю
+                          </Button>
+                        </div>
                       )}
                       <Button
                         variant="ghost"

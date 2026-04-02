@@ -19,7 +19,12 @@ $extraOrigins = array_filter(
     fn(string $o) => $o !== ''
 );
 
-$allowedOrigins = array_unique(array_merge([$frontendUrl], $extraOrigins));
+// Если FRONTEND_URL = '*', разрешаем все origins (для dev-окружения)
+if ($frontendUrl === '*') {
+    $allowedOrigins = ['*'];
+} else {
+    $allowedOrigins = array_unique(array_merge([$frontendUrl], $extraOrigins));
+}
 
 // Wildcard-паттерн (regex) для поддоменов — env: CORS_ALLOWED_PATTERN
 $allowedPatterns = array_filter([env('CORS_ALLOWED_PATTERN', '')], fn(string $p) => $p !== '');
@@ -32,5 +37,7 @@ return [
     'allowed_headers' => ['*'],
     'exposed_headers' => [],
     'max_age' => 0,
-    'supports_credentials' => true,
+    // credentials: false при wildcard (браузеры запрещают * + credentials),
+    // true для конкретных доменов — нужно для broadcasting/auth
+    'supports_credentials' => $frontendUrl !== '*',
 ];

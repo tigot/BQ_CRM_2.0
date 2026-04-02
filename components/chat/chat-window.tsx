@@ -54,8 +54,6 @@ import { MediaMessage } from '@/components/chat/media-message'
 
 // ── Ключи localStorage ─────────────────────────────────────────────
 const QUICK_REPLIES_KEY = 'crm_quick_replies'
-const CATALOG_KEY = 'crm_catalog_products'
-
 // ── Загрузка/сохранение из localStorage ─────────────────────────────
 function loadQuickReplies(): QuickReply[] {
   if (typeof window === 'undefined') return getDefaultQuickReplies()
@@ -68,19 +66,6 @@ function loadQuickReplies(): QuickReply[] {
 
 function saveQuickReplies(replies: QuickReply[]) {
   localStorage.setItem(QUICK_REPLIES_KEY, JSON.stringify(replies))
-}
-
-function loadCatalogProducts(): CatalogProduct[] {
-  if (typeof window === 'undefined') return []
-  try {
-    const saved = localStorage.getItem(CATALOG_KEY)
-    if (saved) return JSON.parse(saved)
-  } catch {}
-  return []
-}
-
-function saveCatalogProducts(products: CatalogProduct[]) {
-  localStorage.setItem(CATALOG_KEY, JSON.stringify(products))
 }
 
 // ── Дефолтные быстрые ответы ────────────────────────────────────────
@@ -216,7 +201,6 @@ export function ChatWindow({
   const [showCatalog, setShowCatalog] = useState(false)
   const [showAttachMenu, setShowAttachMenu] = useState(false)
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>(() => loadQuickReplies())
-  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>(() => loadCatalogProducts())
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -291,27 +275,6 @@ export function ChatWindow({
     toast.success('Быстрые ответы сохранены')
   }, [])
 
-  // ── Управление каталогом ─────────────────────────────────────────
-  const handleCatalogProductsChange = useCallback((products: CatalogProduct[]) => {
-    setCatalogProducts(products)
-    saveCatalogProducts(products)
-  }, [])
-
-  const handleSendCatalogProduct = useCallback((product: CatalogProduct) => {
-    const msg = [
-      `📦 *${product.name}*`,
-      product.description ? `\n${product.description}` : '',
-      `\n💰 Цена: ${new Intl.NumberFormat('ru-RU').format(product.price)} ${product.currency}`,
-      product.inStock ? '\n✅ В наличии' : '\n❌ Нет в наличии',
-    ].filter(Boolean).join('')
-
-    if (product.imageUrl) {
-      onSendMessage(msg, product.imageUrl, 'image')
-    } else {
-      onSendMessage(msg)
-    }
-    toast.success(`Товар «${product.name}» отправится сейчас...`)
-  }, [onSendMessage])
 
   // ── Обработка вложений ───────────────────────────────────────────
   const handleFileSelect = useCallback((accept: string) => {
@@ -613,9 +576,10 @@ export function ChatWindow({
         <CatalogPanel
           open={showCatalog}
           onOpenChange={setShowCatalog}
-          products={catalogProducts}
-          onProductsChange={handleCatalogProductsChange}
-          onSendProduct={handleSendCatalogProduct}
+          onSendProduct={(msg, imageUrl, mediaType) => {
+            onSendMessage(msg, imageUrl, mediaType)
+            toast.success('Товар отправится сейчас...')
+          }}
         />
       </div>
     </TooltipProvider>

@@ -1,50 +1,27 @@
-FROM php:8.4-cli AS base
+FROM dunglas/frankenphp:1-php8.4-alpine
 
-# Системные зависимости
-RUN apt-get update && apt-get install -y \
-    git \
-    curl \
-    libpng-dev \
-    libonig-dev \
-    libxml2-dev \
+RUN install-php-extensions \
+    pdo_mysql \
+    gd \
+    intl \
     zip \
-    unzip \
-    libzip-dev \
-    supervisor \
-    default-mysql-client \
-    --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/*
+    opcache \
+    bcmath \
+    pcntl \
+    exif
 
-# PHP расширения
-RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip
-
-# Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www
 
-# Установка зависимостей (кэширование слоя)
-COPY composer.json composer.lock* ./
-RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist
-
-# Копируем код
 COPY . .
 
-# Оптимизация автозагрузки
-RUN composer install --no-dev --optimize-autoloader --prefer-dist
+RUN chmod -R 777 storage bootstrap/cache
+RUN composer install --no-dev --optimize-autoloader
 
-# Права доступа
-RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache || true
-RUN chmod -R 775 /var/www/storage /var/www/bootstrap/cache || true
+ENV SERVER_NAME=:8000
+ENV FRANKENPHP_CONFIG="worker ./public/index.php"
 
-# Конфигурация Supervisor: запускает serve + queue worker + reverb
-COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
+EXPOSE 8000
 
-# Entrypoint: миграции при первом запуске
-COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
-
-EXPOSE 8000 8080
-
-ENTRYPOINT ["entrypoint.sh"]
-CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]

@@ -13,12 +13,12 @@ function resolveApiBase(): string {
   if (process.env.NEXT_PUBLIC_API_URL) {
     return process.env.NEXT_PUBLIC_API_URL
   }
-  // На клиенте: используем относительный путь, чтобы прокси (NPM) мог направить запрос
+  // На клиенте: динамически определяем URL бекенда по текущему хосту
   if (typeof window !== 'undefined') {
-    return '/api/v1'
+    return `${window.location.protocol}//${window.location.hostname}:8000/api/v1`
   }
-  // SSR fallback (внутри docker-сети)
-  return 'http://app_backend:8000/api/v1'
+  // SSR fallback — localhost подходит и для Docker (через port forward), и для локальной разработки
+  return 'http://localhost:8000/api/v1'
 }
 
 const API_BASE = resolveApiBase()
@@ -312,7 +312,38 @@ export const whatsapp = {
     apiFetch(`/whatsapp/${id}`, { method: 'DELETE' }),
 
   getQR: (id: string) =>
-    apiFetch<{ qr_code: string | null; status: string }>(`/whatsapp/${id}/qr`),
+    apiFetch<{ qrCode: string | null; status: string }>(`/whatsapp/${id}/qr`),
+
+  sync: (id: string, limit: number = 100) =>
+    apiFetch<{ message: string }>(`/whatsapp/${id}/sync`, {
+      method: 'POST',
+      body: JSON.stringify({ limit }),
+    }),
+}
+
+// ── Instagram Accounts ──────────────────────────────────────────────────────
+
+export const instagram = {
+  list: () =>
+    apiFetch<{ data: any[] }>('/instagram'),
+
+  create: (data: { username: string; password?: string; name: string; assigned_agent_ids?: string[] }) =>
+    apiFetch<{ data: any }>('/instagram', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: string, data: any) =>
+    apiFetch<{ data: any }>(`/instagram/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  connect: (id: string) =>
+    apiFetch(`/instagram/${id}/connect`, { method: 'POST' }),
+
+  delete: (id: string) =>
+    apiFetch(`/instagram/${id}`, { method: 'DELETE' }),
 }
 
 // ── AI Agents ──────────────────────────────────────────────────────────────
@@ -495,4 +526,91 @@ export const feedback = {
       method: 'PUT',
       body: JSON.stringify({ status }),
     }),
+}
+
+// ── Каталог ──────────────────────────────────────────────────────
+export const catalog = {
+  list: (category?: string) =>
+    apiFetch<any[]>(`/catalog${category ? `?category=${category}` : ''}`),
+
+  get: (id: string) =>
+    apiFetch<any>(`/catalog/${id}`),
+
+  create: (formData: FormData) => {
+    const token = typeof window !== 'undefined' ? getToken() : null
+    return fetch(`${API_BASE}/catalog`, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: formData,
+    }).then(async r => {
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.message || 'Ошибка API')
+      return data
+    })
+  },
+
+  update: (id: string, formData: FormData) => {
+    formData.append('_method', 'PUT')
+    const token = typeof window !== 'undefined' ? getToken() : null
+    return fetch(`${API_BASE}/catalog/${id}`, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: formData,
+    }).then(async r => {
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.message || 'Ошибка API')
+      return data
+    })
+  },
+
+  delete: (id: string) =>
+    apiFetch(`/catalog/${id}`, { method: 'DELETE' }),
+}
+
+// ── Быстрые ответы ──────────────────────────────────────────────
+export const quickReplies = {
+  list: () =>
+    apiFetch<any[]>('/quick-replies'),
+
+  create: (formData: FormData) => {
+    const token = typeof window !== 'undefined' ? getToken() : null
+    return fetch(`${API_BASE}/quick-replies`, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: formData,
+    }).then(async r => {
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.message || 'Ошибка API')
+      return data
+    })
+  },
+
+  update: (id: string, formData: FormData) => {
+    formData.append('_method', 'PUT')
+    const token = typeof window !== 'undefined' ? getToken() : null
+    return fetch(`${API_BASE}/quick-replies/${id}`, {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: formData,
+    }).then(async r => {
+      const data = await r.json()
+      if (!r.ok) throw new Error(data.message || 'Ошибка API')
+      return data
+    })
+  },
+
+  delete: (id: string) =>
+    apiFetch(`/quick-replies/${id}`, { method: 'DELETE' }),
 }

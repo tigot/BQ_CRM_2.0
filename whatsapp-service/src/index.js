@@ -9,9 +9,18 @@ const axios = require('axios');
 
 app.use(express.json());
 
-// Middleware: проверка секрета
+// Health check (до auth middleware — для Docker healthcheck)
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    sessions: WhatsAppManager.getActiveSessions(),
+  });
+});
+
+// Middleware: проверка секрета (после /health)
 app.use((req, res, next) => {
-  const secret = req.headers['x-secret'];
+  // Пропускаем health check (уже обработан выше)
+  const secret = req.headers['x-whatsapp-secret'] || req.headers['x-secret'];
   if (secret !== process.env.WHATSAPP_SECRET) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -20,14 +29,6 @@ app.use((req, res, next) => {
 
 app.use('/sessions', sessionRouter);
 app.use('/sessions', messageRouter);
-
-// Health check
-app.get('/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    sessions: WhatsAppManager.getActiveSessions(),
-  });
-});
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, async () => {
@@ -73,7 +74,7 @@ async function restoreSessions(retryWait = 5000, maxRetries = 20) {
       console.log(`[WA] Восстановление сессий из Laravel (попытка ${attempt + 1}/${maxRetries})...`);
 
       const response = await axios.get(`${LARAVEL_URL}/whatsapp/internal/active-accounts`, {
-        headers: { 'X-Secret': WA_SECRET },
+        headers: { 'X-WhatsApp-Secret': WA_SECRET },
         timeout: 5000,
       });
 

@@ -106,16 +106,40 @@ export default function WhatsAppSettingsPage() {
   const handleConnect = async (id: string) => {
     try {
       setQrLoading(true)
+      setQrCode(null)
       setIsQrOpen(true)
       setActiveQrAccountId(id)
       const res = await api.connect(id) as any
       if (res.qr) {
         setQrCode(res.qr)
+        setQrLoading(false)
       } else if (res.status === 'connected') {
         toast.success('Уже подключено')
         setIsQrOpen(false)
         loadData()
+        return
       }
+      // Резервный polling: опрашиваем QR через REST, если WebSocket не доставил
+      const pollQR = async () => {
+        for (let i = 0; i < 20; i++) {
+          await new Promise(r => setTimeout(r, 3000))
+          try {
+            const qrRes = await api.getQR(id) as any
+            if (qrRes.status === 'connected') {
+              toast.success('Успешное подключение!')
+              setIsQrOpen(false)
+              setActiveQrAccountId(null)
+              loadData()
+              return
+            }
+            if (qrRes.qr_code) {
+              setQrCode(qrRes.qr_code)
+              setQrLoading(false)
+            }
+          } catch { break }
+        }
+      }
+      pollQR()
     } catch (err: any) {
       toast.error('Ошибка подключения: ' + err.message)
       setIsQrOpen(false)

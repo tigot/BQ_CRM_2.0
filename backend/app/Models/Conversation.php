@@ -14,7 +14,7 @@ final class Conversation extends Model
     use HasFactory;
 
     protected $fillable = [
-        'whatsapp_account_id', 'client_phone', 'client_name',
+        'whatsapp_account_id', 'instagram_account_id', 'client_phone', 'client_name',
         'client_id', 'lead_id', 'handled_by', 'current_agent_id',
         'assigned_manager_id', 'last_message', 'last_message_at',
         'unread_count', 'status',
@@ -31,6 +31,11 @@ final class Conversation extends Model
     public function whatsappAccount(): BelongsTo
     {
         return $this->belongsTo(WhatsAppAccount::class);
+    }
+
+    public function instagramAccount(): BelongsTo
+    {
+        return $this->belongsTo(InstagramAccount::class);
     }
 
     public function client(): BelongsTo

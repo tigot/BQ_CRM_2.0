@@ -1,19 +1,10 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog'
 import {
   Sheet,
   SheetContent,
@@ -21,122 +12,80 @@ import {
   SheetTitle,
   SheetDescription,
 } from '@/components/ui/sheet'
-import {
-  Search,
-  Plus,
-  Send,
-  Package,
-  ImageIcon,
-  Pencil,
-  Trash2,
-  Check,
-  X,
-  ShoppingBag,
-  Tag,
-} from 'lucide-react'
+import { Search, Send, Package, ImageIcon, ShoppingBag, Tag, Loader2, Globe, Box } from 'lucide-react'
+import { catalog } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import type { CatalogProduct } from '@/lib/types'
 
 interface CatalogPanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  products: CatalogProduct[]
-  onProductsChange: (products: CatalogProduct[]) => void
-  onSendProduct: (product: CatalogProduct) => void
+  onSendProduct: (msg: string, imageUrl?: string, mediaType?: 'image' | 'video') => void
 }
 
-export function CatalogPanel({
-  open,
-  onOpenChange,
-  products,
-  onProductsChange,
-  onSendProduct,
-}: CatalogPanelProps) {
+export function CatalogPanel({ open, onOpenChange, onSendProduct }: CatalogPanelProps) {
   const [search, setSearch] = useState('')
-  const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(null)
-  const [showAddDialog, setShowAddDialog] = useState(false)
-  const [editingProduct, setEditingProduct] = useState<CatalogProduct | null>(null)
-  const [form, setForm] = useState({
-    name: '',
-    description: '',
-    price: '',
-    currency: '₸',
-    imageUrl: '',
-    inStock: true,
-    category: '',
-  })
+  const [products, setProducts] = useState<any[]>([])
+  const [loading, setLoading] = useState(false)
+  const [selectedProduct, setSelectedProduct] = useState<any | null>(null)
+
+  useEffect(() => {
+    if (open) {
+      setLoading(true)
+      catalog.list()
+        .then(data => setProducts(data))
+        .catch(console.error)
+        .finally(() => setLoading(false))
+    }
+  }, [open])
 
   const filtered = products.filter(
     (p) =>
       p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.description.toLowerCase().includes(search.toLowerCase()) ||
-      p.category?.toLowerCase().includes(search.toLowerCase())
+      (p.description || '').toLowerCase().includes(search.toLowerCase()) ||
+      (p.category || '').toLowerCase().includes(search.toLowerCase())
   )
 
   const categories = [...new Set(products.map((p) => p.category).filter(Boolean))]
 
-  const resetForm = () => {
-    setForm({ name: '', description: '', price: '', currency: '₸', imageUrl: '', inStock: true, category: '' })
-    setEditingProduct(null)
-  }
+  const handleSendProduct = (product: any) => {
+    const msgLines = [
+      `📦 *${product.name}*`,
+      product.description ? `\n${product.description}` : '',
+    ]
 
-  const openAddDialog = () => {
-    resetForm()
-    setShowAddDialog(true)
-  }
-
-  const openEditDialog = (product: CatalogProduct) => {
-    setEditingProduct(product)
-    setForm({
-      name: product.name,
-      description: product.description,
-      price: String(product.price),
-      currency: product.currency,
-      imageUrl: product.imageUrl || '',
-      inStock: product.inStock,
-      category: product.category || '',
-    })
-    setShowAddDialog(true)
-  }
-
-  const handleSaveProduct = () => {
-    if (!form.name.trim()) return
-
-    const productData: CatalogProduct = {
-      id: editingProduct?.id || `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: form.name.trim(),
-      description: form.description.trim(),
-      price: parseFloat(form.price) || 0,
-      currency: form.currency || '₸',
-      imageUrl: form.imageUrl.trim() || undefined,
-      inStock: form.inStock,
-      category: form.category.trim() || undefined,
+    if (product.price_weekday || product.price_weekend) {
+      msgLines.push(`\n💰 Цены:`)
+      if (product.price_weekday) msgLines.push(`  Будни: ${new Intl.NumberFormat('ru-RU').format(product.price_weekday)} ₸`)
+      if (product.price_weekend) msgLines.push(`  Выходные: ${new Intl.NumberFormat('ru-RU').format(product.price_weekend)} ₸`)
     }
 
-    if (editingProduct) {
-      onProductsChange(products.map((p) => (p.id === editingProduct.id ? productData : p)))
-    } else {
-      onProductsChange([...products, productData])
+    if (product.capacity) msgLines.push(`\n👥 Вместимость: до ${product.capacity} чел.`)
+    if (product.tour_3d_url) msgLines.push(`\n🏠 3D-тур: ${product.tour_3d_url}`)
+    if (product.website_url) msgLines.push(`\n🔗 Подробнее: ${product.website_url}`)
+
+    const msg = msgLines.filter(Boolean).join('\n')
+
+    const apiBase = typeof window !== 'undefined'
+      ? `${window.location.protocol}//${window.location.hostname}:8000`
+      : ''
+    
+    // Если есть картинки, отправляем первую
+    let imageUrl = undefined
+    if (product.images && product.images.length > 0) {
+      imageUrl = `${apiBase}/storage/${product.images[0]}`
     }
 
-    setShowAddDialog(false)
-    resetForm()
-  }
-
-  const handleDeleteProduct = (id: string) => {
-    onProductsChange(products.filter((p) => p.id !== id))
-    if (selectedProduct?.id === id) setSelectedProduct(null)
-  }
-
-  const handleSendProduct = (product: CatalogProduct) => {
-    onSendProduct(product)
+    onSendProduct(msg, imageUrl, imageUrl ? 'image' : undefined)
     onOpenChange(false)
   }
 
-  const formatPrice = (price: number, currency: string) => {
-    return new Intl.NumberFormat('ru-RU').format(price) + ' ' + currency
+  const formatPrice = (p1: any, p2: any) => {
+    if (!p1 && !p2) return ''
+    if (p1 && p2) return `${p1} ₸ - ${p2} ₸`
+    return `${p1 || p2} ₸`
   }
 
+  const apiBase = typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:8000` : ''
   return (
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
@@ -153,21 +102,17 @@ export function CatalogPanel({
             </SheetDescription>
           </SheetHeader>
 
-          {/* Поиск + Добавить */}
-          <div className="px-4 py-3 border-b border-border/30 flex items-center gap-2">
-            <div className="relative flex-1">
+          {/* Поиск */}
+          <div className="px-4 py-3 border-b border-border/30">
+            <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/40" />
               <Input
-                placeholder="Поиск товаров..."
+                placeholder="Поиск по каталогу..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-9 text-sm bg-muted/50"
               />
             </div>
-            <Button size="sm" variant="outline" onClick={openAddDialog} className="gap-1.5 shrink-0">
-              <Plus className="w-3.5 h-3.5" />
-              Добавить
-            </Button>
           </div>
 
           {/* Категории */}
@@ -196,36 +141,30 @@ export function CatalogPanel({
           {/* Список товаров */}
           <ScrollArea className="flex-1">
             <div className="p-3 space-y-2">
-              {filtered.length === 0 ? (
+              {loading ? (
+                <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+              ) : filtered.length === 0 ? (
                 <div className="text-center py-12 text-muted-foreground">
                   <Package className="w-10 h-10 mx-auto mb-3 opacity-20" />
                   <p className="text-sm font-medium">Товары не найдены</p>
-                  <p className="text-xs mt-1 opacity-60">
-                    {products.length === 0 ? 'Добавьте первый товар' : 'Попробуйте другой запрос'}
-                  </p>
                 </div>
               ) : (
                 filtered.map((product) => (
                   <div
                     key={product.id}
                     className={cn(
-                      'rounded-xl border border-border/40 bg-card overflow-hidden transition-all group',
-                      'hover:border-border hover:shadow-sm',
-                      selectedProduct?.id === product.id && 'ring-2 ring-primary/30 border-primary/40'
+                      'rounded-xl border border-border/40 bg-card overflow-hidden transition-all group hover:border-border hover:shadow-sm mb-2',
+                      !product.is_active && 'opacity-50 grayscale'
                     )}
                   >
                     <div className="flex gap-3 p-3">
                       {/* Изображение */}
                       <div className="shrink-0 w-20 h-20 rounded-lg bg-muted overflow-hidden flex items-center justify-center">
-                        {product.imageUrl ? (
+                        {product.images && product.images.length > 0 ? (
                           <img
-                            src={product.imageUrl}
+                            src={`${apiBase}/storage/${product.images[0]}`}
                             alt={product.name}
                             className="w-full h-full object-cover"
-                            onError={(e) => {
-                              (e.target as HTMLImageElement).style.display = 'none'
-                              ;(e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden')
-                            }}
                           />
                         ) : (
                           <ImageIcon className="w-6 h-6 text-muted-foreground/30" />
@@ -237,15 +176,12 @@ export function CatalogPanel({
                         <div className="flex items-start justify-between gap-1">
                           <h4 className="font-medium text-sm leading-tight truncate">{product.name}</h4>
                           <Badge
-                            variant={product.inStock ? 'default' : 'secondary'}
+                            variant={product.is_active ? 'default' : 'secondary'}
                             className={cn(
-                              'text-[9px] px-1 py-0 h-4 shrink-0',
-                              product.inStock 
-                                ? 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20' 
-                                : 'bg-muted text-muted-foreground'
+                              'text-[9px] px-1 py-0 h-4 shrink-0 bg-muted text-muted-foreground'
                             )}
                           >
-                            {product.inStock ? 'В наличии' : 'Нет'}
+                            {product.is_active ? 'Активен' : 'Отключен'}
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
@@ -253,7 +189,7 @@ export function CatalogPanel({
                         </p>
                         <div className="flex items-center justify-between mt-2">
                           <span className="font-bold text-sm text-primary">
-                            {formatPrice(product.price, product.currency)}
+                            {formatPrice(product.price_weekday, product.price_weekend)}
                           </span>
                           {product.category && (
                             <Badge variant="outline" className="text-[9px] px-1 py-0 h-4">
@@ -275,22 +211,6 @@ export function CatalogPanel({
                         <Send className="w-3 h-3" />
                         Отправить клиенту
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 shrink-0"
-                        onClick={() => openEditDialog(product)}
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 shrink-0 text-destructive hover:text-destructive"
-                        onClick={() => handleDeleteProduct(product.id)}
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </Button>
                     </div>
                   </div>
                 ))
@@ -299,109 +219,6 @@ export function CatalogPanel({
           </ScrollArea>
         </SheetContent>
       </Sheet>
-
-      {/* Диалог добавления/редактирования товара */}
-      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
-        <DialogContent className="sm:max-w-[480px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Package className="w-5 h-5 text-primary" />
-              {editingProduct ? 'Редактировать товар' : 'Новый товар'}
-            </DialogTitle>
-            <DialogDescription>
-              {editingProduct ? 'Измените данные товара' : 'Заполните информацию о товаре'}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Название *</label>
-              <Input
-                placeholder="iPhone 15 Pro Max"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Описание</label>
-              <Textarea
-                placeholder="Опишите товар..."
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                rows={3}
-                className="resize-none"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium">Цена</label>
-                <Input
-                  type="number"
-                  placeholder="0"
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium">Валюта</label>
-                <Input
-                  placeholder="₸"
-                  value={form.currency}
-                  onChange={(e) => setForm({ ...form, currency: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">URL изображения</label>
-              <Input
-                placeholder="https://example.com/photo.jpg"
-                value={form.imageUrl}
-                onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">Категория</label>
-              <Input
-                placeholder="Электроника"
-                value={form.category}
-                onChange={(e) => setForm({ ...form, category: e.target.value })}
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setForm({ ...form, inStock: !form.inStock })}
-                className={cn(
-                  'w-10 h-6 rounded-full relative transition-colors',
-                  form.inStock ? 'bg-emerald-500' : 'bg-muted'
-                )}
-              >
-                <div
-                  className={cn(
-                    'absolute top-0.5 w-5 h-5 rounded-full bg-white shadow-sm transition-transform',
-                    form.inStock ? 'translate-x-[18px]' : 'translate-x-0.5'
-                  )}
-                />
-              </button>
-              <span className="text-sm text-muted-foreground">В наличии</span>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowAddDialog(false)}>
-              Отмена
-            </Button>
-            <Button onClick={handleSaveProduct} disabled={!form.name.trim()}>
-              {editingProduct ? 'Сохранить' : 'Добавить'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </>
   )
 }

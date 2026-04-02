@@ -13,7 +13,8 @@ final class ConversationResource extends JsonResource
     {
         return [
             'id' => (string) $this->id,
-            'whatsappAccountId' => (string) $this->whatsapp_account_id,
+            'whatsappAccountId' => $this->whatsapp_account_id ? (string) $this->whatsapp_account_id : null,
+            'instagramAccountId' => $this->instagram_account_id ? (string) $this->instagram_account_id : null,
             'whatsappAccount' => $this->whenLoaded('whatsappAccount', fn() => [
                 'id' => (string) $this->whatsappAccount->id,
                 'phone' => $this->whatsappAccount->phone,

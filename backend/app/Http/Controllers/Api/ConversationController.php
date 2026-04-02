@@ -28,7 +28,7 @@ final class ConversationController extends Controller
             abort(403, 'Доступ к WhatsApp отключен администратором');
         }
 
-        $query = Conversation::with(['whatsappAccount', 'client', 'lead', 'currentAgent', 'assignedManager'])
+        $query = Conversation::with(['whatsappAccount', 'instagramAccount', 'client', 'lead', 'currentAgent', 'assignedManager'])
             ->when($request->status, fn($q) => $q->where('status', $request->status))
             ->when($request->handled_by, fn($q) => $q->where('handled_by', $request->handled_by))
             ->when($request->whatsapp_account_id, fn($q) => $q->where('whatsapp_account_id', $request->whatsapp_account_id))
@@ -128,21 +128,33 @@ final class ConversationController extends Controller
         $lastMessageText = !empty($data['content']) ? $data['content'] : 'Медиа сообщение';
         $conversation->updateLastMessage($lastMessageText);
 
-        // Отправить через WhatsApp сервис СИНХРОННО (без очереди)
-        $sent = app(\App\Services\WhatsAppService::class)->sendMessage(
-            $conversation->whatsapp_account_id,
-            $conversation->client_phone,
-            $data['content'] ?? '',
-            $data['media_url'] ?? null
-        );
+        $sent = false;
+
+        if ($conversation->whatsapp_account_id) {
+            // WhatsApp
+            $sent = app(\App\Services\WhatsAppService::class)->sendMessage(
+                $conversation->whatsapp_account_id,
+                $conversation->client_phone,
+                $data['content'] ?? '',
+                $data['media_url'] ?? null
+            );
+        } elseif ($conversation->instagram_account_id) {
+            // Instagram
+            $sent = app(\App\Services\InstagramService::class)->sendMessage(
+                $conversation->instagram_account_id,
+                $conversation->client_phone, // Reusing client_phone store for IG username
+                $data['content'] ?? ''
+            );
+        }
 
         if ($sent) {
             $message->update(['status' => 'delivered']);
         } else {
-            Log::warning('[Chat] WhatsApp send failed', [
+            Log::warning('[Chat] Message send failed', [
                 'conversation_id' => $conversation->id,
-                'account_id' => $conversation->whatsapp_account_id,
-                'phone' => $conversation->client_phone,
+                'platform' => $conversation->whatsapp_account_id ? 'whatsapp' : 'instagram',
+                'account_id' => $conversation->whatsapp_account_id ?? $conversation->instagram_account_id,
+                'phone_or_user' => $conversation->client_phone,
             ]);
         }
 
@@ -393,6 +405,103 @@ final class ConversationController extends Controller
         }
 
         return response()->json(['status' => 'ok']);
+    }
+
+    public function handleSync(Request $request): JsonResponse
+    {
+        // Проверить секрет
+        $incomingSecret = $request->header('X-WhatsApp-Secret');
+        $expectedSecret = config('services.whatsapp.secret');
+
+        if ($incomingSecret !== $expectedSecret) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $data = $request->validate([
+            'whatsapp_account_id' => ['required'],
+            'client_phone' => ['required', 'string'],
+            'client_name' => ['nullable', 'string'],
+            'messages' => ['required', 'array'],
+        ]);
+
+        // 1. Найти или создать разговор
+        $conversation = Conversation::where('whatsapp_account_id', $data['whatsapp_account_id'])
+            ->where('client_phone', $data['client_phone'])
+            ->first();
+
+        if (!$conversation) {
+            $conversation = Conversation::create([
+                'whatsapp_account_id' => $data['whatsapp_account_id'],
+                'client_phone' => $data['client_phone'],
+                'client_name' => $data['client_name'],
+                'status' => 'active',
+                'handled_by' => 'manager', // По умолчанию для старых чатов
+                'last_message_at' => now(),
+            ]);
+        }
+
+        // 2. Привязка к Lead/Client (логика как в handleIncoming)
+        if (!$conversation->lead_id && !$conversation->client_id) {
+            $phoneDigits = preg_replace('/\D/', '', $conversation->client_phone);
+            
+            $client = \App\Models\Client::where('phone', 'like', "%{$phoneDigits}%")
+                ->orWhere('phone', $conversation->client_phone)
+                ->first();
+
+            if ($client) {
+                $conversation->update(['client_id' => $client->id]);
+            } else {
+                $lead = \App\Models\Lead::where('phone', 'like', "%{$phoneDigits}%")
+                    ->orWhere('phone', $conversation->client_phone)
+                    ->first();
+
+                if (!$lead) {
+                    $lead = \App\Models\Lead::create([
+                        'phone' => $conversation->client_phone,
+                        'name' => $data['client_name'] ?: ($conversation->client_name ?: 'Старый чат'),
+                        'source' => 'whatsapp_sync',
+                        'status' => 'contacted',
+                    ]);
+                }
+                $conversation->update(['lead_id' => $lead->id]);
+            }
+        }
+
+        // 3. Импорт сообщений
+        $importedCount = 0;
+        foreach ($data['messages'] as $msg) {
+            // Проверка на дубликаты по whatsapp_msg_id
+            $exists = Message::where('whatsapp_msg_id', $msg['whatsapp_msg_id'])->exists();
+            if ($exists) continue;
+
+            Message::create([
+                'conversation_id' => $conversation->id,
+                'content' => $msg['content'] ?? '',
+                'from_me' => $msg['from_me'],
+                'sender' => $msg['from_me'] ? 'manager' : 'client',
+                'whatsapp_msg_id' => $msg['whatsapp_msg_id'],
+                'status' => 'read',
+                'timestamp' => \Illuminate\Support\Carbon::createFromTimestamp($msg['timestamp']),
+            ]);
+            $importedCount++;
+        }
+
+        // 4. Обновить last_message у диалога, если были новые сообщения
+        if ($importedCount > 0) {
+            $lastMsg = $conversation->messages()->latest('timestamp')->first();
+            if ($lastMsg) {
+                $conversation->update([
+                    'last_message' => $lastMsg->content,
+                    'last_message_at' => $lastMsg->timestamp,
+                ]);
+            }
+        }
+
+        return response()->json([
+            'status' => 'ok',
+            'imported' => $importedCount,
+            'client' => $conversation->client_phone
+        ]);
     }
 
     private function findBestAgent(int $accountId, string $content): ?\App\Models\AIAgent

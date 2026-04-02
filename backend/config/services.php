@@ -3,7 +3,7 @@
 return [
     'whatsapp' => [
         'url' => env('WHATSAPP_SERVICE_URL', 'http://localhost:3001'),
-        'secret' => env('WHATSAPP_SERVICE_SECRET', ''),
+        'secret' => env('WHATSAPP_SECRET', ''),
     ],
 
     'sip' => [
@@ -23,5 +23,9 @@ return [
     'kcell' => [
         'url' => env('KCELL_API_URL', 'https://balqaragai.vpbx.kcell.kz/crmapi/v1'),
         'key' => env('KCELL_API_KEY', ''),
+    ],
+
+    'instagram' => [
+        'url' => env('INSTAGRAM_SERVICE_URL', 'http://localhost:3002'),
     ],
 ];

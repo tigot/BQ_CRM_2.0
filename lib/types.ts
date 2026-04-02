@@ -125,7 +125,8 @@ export interface Message {
 
 export interface Conversation {
   id: string
-  whatsappAccountId: string
+  whatsappAccountId?: string
+  instagramAccountId?: string
   clientPhone: string
   clientName?: string
   clientId?: string

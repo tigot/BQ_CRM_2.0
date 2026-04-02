@@ -23,6 +23,8 @@ import {
   ChevronLeft,
   ChevronRight,
   LifeBuoy,
+  BookOpen,
+  Instagram,
 } from 'lucide-react'
 
 interface SidebarProps {
@@ -42,7 +44,9 @@ const navigation = [
   { name: 'Звонки', href: '/dashboard/calls', icon: Phone },
   { name: 'Телефония', href: '/dashboard/settings/sip', icon: Settings },
   { name: 'WhatsApp', href: '/dashboard/settings/whatsapp', icon: Smartphone },
+  { name: 'Каталог', href: '/dashboard/settings/catalog', icon: BookOpen },
   { name: 'Сотрудники', href: '/dashboard/users', icon: UsersIcon },
+  { name: 'Instagram', href: '/dashboard/settings/instagram', icon: Instagram },
   { name: 'Обратная связь', href: '/dashboard/feedback', icon: LifeBuoy },
 ]
 

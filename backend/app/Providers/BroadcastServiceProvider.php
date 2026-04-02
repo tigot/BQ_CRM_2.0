@@ -12,7 +12,6 @@ class BroadcastServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        \Illuminate\Support\Facades\Log::info('BroadcastServiceProvider boot called');
         Broadcast::routes(['middleware' => ['api', 'auth:sanctum']]);
 
         require base_path('routes/channels.php');

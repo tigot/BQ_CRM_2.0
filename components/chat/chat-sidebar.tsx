@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Search, Bot, User, Maximize2 } from 'lucide-react'
+import { Search, Bot, User, Maximize2, MessageCircle, Camera } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Conversation } from '@/lib/types'
 import { Loader2 } from 'lucide-react'
@@ -132,14 +132,28 @@ export function ChatSidebar({ conversations, selectedId, onSelect, loading }: Ch
                   isSelected && 'bg-muted'
                 )}
               >
-                {/* Avatar */}
                 <div className="relative shrink-0">
                   <Avatar className="w-12 h-12">
                     <AvatarFallback className="bg-primary/10 text-primary">
                       {initials}
                     </AvatarFallback>
                   </Avatar>
-                  {/* AI/Manager indicator */}
+
+                  {/* Channel indicator (top-left) */}
+                  <div className={cn(
+                      'absolute -top-1 -left-1 w-5 h-5 rounded-full flex items-center justify-center border-2 border-card',
+                      conv.instagramAccountId ? 'bg-pink-500' : 'bg-green-500'
+                    )}
+                    title={conv.instagramAccountId ? 'Instagram' : 'WhatsApp'}
+                  >
+                    {conv.instagramAccountId ? (
+                      <Camera className="w-2.5 h-2.5 text-white" />
+                    ) : (
+                      <MessageCircle className="w-2.5 h-2.5 text-white" />
+                    )}
+                  </div>
+
+                  {/* AI/Manager indicator (bottom-right) */}
                   <div
                     className={cn(
                       'absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center border-2 border-card',

@@ -200,6 +200,72 @@ final class ProcessAIResponse implements ShouldQueue
                 $aiText = trim(str_ireplace('HANDOFF_TO_MANAGER', '', $aiText));
             }
 
+            // ПРОВЕРКА НА ОТПРАВКУ КАТАЛОГА (SEND_CATALOG: ID)
+            if (preg_match('/SEND_CATALOG:\s*(\d+)/i', $aiText, $catalogMatches)) {
+                $catalogId = (int) $catalogMatches[1];
+                $catalogItem = \App\Models\CatalogItem::find($catalogId);
+                
+                if ($catalogItem) {
+                    // Формируем карточку каталога
+                    $card = "📋 *{$catalogItem->name}*\n\n";
+                    if ($catalogItem->description) {
+                        $card .= "{$catalogItem->description}\n\n";
+                    }
+                    if ($catalogItem->price_weekday || $catalogItem->price_weekend) {
+                        $card .= "💰 Цены:\n";
+                        $card .= "  Будни: " . number_format((float)$catalogItem->price_weekday, 0, '.', ' ') . " тг\n";
+                        $card .= "  Выходные: " . number_format((float)$catalogItem->price_weekend, 0, '.', ' ') . " тг\n\n";
+                    }
+                    if ($catalogItem->capacity) {
+                        $card .= "👥 Вместимость: до {$catalogItem->capacity} чел.\n";
+                    }
+                    if ($catalogItem->tour_3d_url) {
+                        $card .= "🏠 3D-тур: {$catalogItem->tour_3d_url}\n";
+                    }
+                    if ($catalogItem->website_url) {
+                        $card .= "🔗 Подробнее: {$catalogItem->website_url}\n";
+                    }
+
+                    // Отправляем картинки каталога через WhatsApp
+                    if (!empty($catalogItem->images)) {
+                        foreach ($catalogItem->images as $imagePath) {
+                            $fullUrl = url('storage/' . $imagePath);
+                            try {
+                                $whatsAppService->sendImage(
+                                    $conversation->whatsapp_account_id,
+                                    $conversation->client_phone,
+                                    $fullUrl,
+                                    $catalogItem->name
+                                );
+                            } catch (\Exception $e) {
+                                logger()->warning("[AI Catalog] Ошибка отправки картинки", ['error' => $e->getMessage()]);
+                            }
+                        }
+                    }
+
+                    // Отправляем текст карточки
+                    $whatsAppService->sendMessage(
+                        $conversation->whatsapp_account_id,
+                        $conversation->client_phone,
+                        $card
+                    );
+
+                    // Сохраняем в БД
+                    Message::create([
+                        'conversation_id' => $conversation->id,
+                        'content' => $card,
+                        'from_me' => true,
+                        'sender' => 'ai',
+                        'agent_id' => $agent->id,
+                        'sender_name' => $agent->name,
+                        'status' => 'sent',
+                        'timestamp' => now(),
+                    ]);
+                }
+
+                $aiText = trim(preg_replace('/SEND_CATALOG:\s*\d+/i', '', $aiText));
+            }
+
             // Очищаем текст от любых других команд формата SET_ЧТО_ТО:
             $aiText = trim(preg_replace('/SET_[A-Z_]+:\s*[^\n\r]+/i', '', $aiText));
 
@@ -385,6 +451,10 @@ final class ProcessAIResponse implements ShouldQueue
             $prompt .= "\n\n### ДОПОЛНИТЕЛЬНАЯ ИНФОРМАЦИЯ (КОНТЕКСТ):\n" . $kb;
         }
 
+        // --- КАТАЛОГ ОБЪЕКТОВ ---
+        $prompt .= "\n\n### КАТАЛОГ УСЛУГ И ОБЪЕКТОВ:\n";
+        $prompt .= $this->getCatalogKnowledge();
+
         // --- ДИНАМИЧЕСКИ ОБУЧЕННАЯ ПАМЯТЬ ---
         $prompt .= "\n\n### АКТУАЛЬНЫЕ ФАКТЫ И ДЕТАЛИ:\n";
         $prompt .= $this->getAiKnowledge();
@@ -447,6 +517,43 @@ final class ProcessAIResponse implements ShouldQueue
         $context .= "- Если сегодня/завтра праздник — поздравляй клиента.\n";
         $context .= "- Если обещают дождь/снег — советуй одеться теплее или взять зонт.\n";
         $context .= "- При расчете стоимости ОБЯЗАТЕЛЬНО проверяй день недели и наличие праздника в списке выше.\n";
+
+        return $context;
+    }
+
+    /**
+     * Получает каталог объектов для AI knowledge base
+     */
+    private function getCatalogKnowledge(): string
+    {
+        $items = \App\Models\CatalogItem::where('is_active', true)
+            ->orderBy('category')
+            ->orderBy('sort_order')
+            ->get();
+
+        if ($items->isEmpty()) {
+            return "Каталог пока пуст.\n";
+        }
+
+        $context = "Ты ЗНАЕШЬ весь каталог наизусть. Используй эту информацию при консультации клиентов.\n";
+        $context .= "Когда клиент спрашивает о конкретном объекте, ты можешь отправить ему карточку командой `SEND_CATALOG: [ID]`.\n";
+        $context .= "Если у объекта есть 3D-тур — обязательно предложи клиенту его посмотреть.\n\n";
+
+        $currentCategory = '';
+        $categoryNames = [
+            'cottage' => '🏠 ДОМИКИ',
+            'restaurant' => '🍽️ РЕСТОРАНЫ',
+            'activity' => '🎯 ДОСУГ',
+            'service' => '🔧 УСЛУГИ',
+        ];
+
+        foreach ($items as $item) {
+            if ($item->category !== $currentCategory) {
+                $currentCategory = $item->category;
+                $context .= "\n**" . ($categoryNames[$currentCategory] ?? $currentCategory) . ":**\n";
+            }
+            $context .= "[ID:{$item->id}] " . $item->toAiKnowledge() . "\n";
+        }
 
         return $context;
     }

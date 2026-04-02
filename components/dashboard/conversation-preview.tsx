@@ -5,8 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { ArrowRight, Bot, User, MessageSquare } from 'lucide-react'
+import { ArrowRight, Bot, User, MessageSquare, MessageCircle, Camera } from 'lucide-react'
 import type { Conversation } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 interface ConversationPreviewProps {
   conversations: Conversation[]
@@ -60,15 +61,29 @@ export function ConversationPreview({ conversations }: ConversationPreviewProps)
                 className="block p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
               >
                 <div className="flex items-start gap-3">
-                  <div className="relative">
+                  <div className="relative shrink-0">
                     <Avatar className="w-10 h-10">
                       <AvatarFallback className="bg-primary/10 text-primary text-sm">
                         {initials}
                       </AvatarFallback>
                     </Avatar>
+                    
+                    {/* Channel indicator (top-left) */}
+                    <div className={cn(
+                        'absolute -top-1 -left-1 w-4 h-4 rounded-full flex items-center justify-center border-2 border-card',
+                        conv.instagramAccountId ? 'bg-pink-500' : 'bg-green-500'
+                      )}
+                    >
+                      {conv.instagramAccountId ? (
+                        <Camera className="w-2 h-2 text-white" />
+                      ) : (
+                        <MessageCircle className="w-2 h-2 text-white" />
+                      )}
+                    </div>
+
                     {conv.handledBy === 'ai' && (
-                      <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-primary flex items-center justify-center">
-                        <Bot className="w-3 h-3 text-primary-foreground" />
+                      <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-card bg-primary flex items-center justify-center">
+                        <Bot className="w-2.5 h-2.5 text-primary-foreground" />
                       </div>
                     )}
                   </div>

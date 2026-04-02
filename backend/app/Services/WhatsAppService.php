@@ -110,6 +110,49 @@ final class WhatsAppService
         return null;
     }
 
+    public function syncHistory(int|string $accountId, int $limit = 100): bool
+    {
+        try {
+            $response = Http::withHeaders($this->headers())
+                ->timeout(60) // Увеличиваем таймаут для синхронизации
+                ->post("{$this->baseUrl}/sessions/{$accountId}/sync", [
+                    'limit' => $limit
+                ]);
+
+            return $response->successful();
+        } catch (\Exception $e) {
+            Log::error('WhatsApp syncHistory failed', ['error' => $e->getMessage()]);
+            return false;
+        }
+    }
+
+    /**
+     * Отправить изображение через WhatsApp
+     */
+    public function sendImage(int|string $accountId, string $phone, string $imageUrl, string $caption = ''): ?array
+    {
+        try {
+            $chatId = $this->formatChatId($phone);
+            $response = Http::withHeaders($this->headers())
+                ->timeout(30)
+                ->post("{$this->baseUrl}/sessions/{$accountId}/send-image", [
+                    'chatId' => $chatId,
+                    'imageUrl' => $imageUrl,
+                    'caption' => $caption,
+                ]);
+
+            if ($response->successful()) {
+                return $response->json();
+            }
+
+            Log::warning('WhatsApp sendImage failed', ['status' => $response->status()]);
+            return null;
+        } catch (\Exception $e) {
+            Log::error('WhatsApp sendImage error', ['error' => $e->getMessage()]);
+            return null;
+        }
+    }
+
     /**
      * Форматировать номер в WhatsApp chatId (77001234567@c.us)
      */
@@ -132,7 +175,7 @@ final class WhatsAppService
     private function headers(): array
     {
         return [
-            'X-Secret' => $this->secret,
+            'X-WhatsApp-Secret' => $this->secret,
             'Content-Type' => 'application/json',
             'Accept' => 'application/json',
         ];

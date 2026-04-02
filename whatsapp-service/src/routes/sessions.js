@@ -31,4 +31,16 @@ router.get('/:id/status', (req, res) => {
   res.json({ account_id: id, active });
 });
 
+// POST /sessions/:id/sync — синхронизировать историю
+router.post('/:id/sync', async (req, res) => {
+  const { id } = req.params;
+  const { limit } = req.body;
+  try {
+    const result = await WhatsAppManager.syncHistory(id, limit || 50);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = { sessionRouter: router };

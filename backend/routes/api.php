@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\DealController;
 use App\Http\Controllers\Api\ConversationController;
 use App\Http\Controllers\Api\WhatsAppAccountController;
+use App\Http\Controllers\Api\InstagramController;
 use App\Http\Controllers\Api\AIAgentController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\DashboardController;
@@ -34,11 +35,18 @@ Route::prefix('v1')->group(function () {
 
     // WhatsApp / SIP webhooks (аутентификация по секрету в заголовке)
     Route::post('whatsapp/webhook/message', [ConversationController::class, 'handleIncoming']);
+    Route::post('whatsapp/webhook/sync', [ConversationController::class, 'handleSync']);
     Route::post('whatsapp/webhook/status', [WhatsAppAccountController::class, 'statusWebhook']);
+    
+    // Instagram webhooks
+    Route::post('instagram/webhook/message', [InstagramController::class, 'webhookMessage']);
+    Route::post('instagram/webhook/status', [InstagramController::class, 'webhookStatus']);
+
     Route::post('calls/incoming', [CallController::class, 'incoming']);
 
     // Внутренний endpoint для Node.js сервиса
     Route::get('whatsapp/internal/active-accounts', [WhatsAppAccountController::class, 'activeAccounts']);
+    Route::get('instagram/internal/accounts', [InstagramController::class, 'index']);
 
     // ── Authenticated routes ───────────────────────────────────────────
     Route::middleware('auth:sanctum')->group(function () {
@@ -90,6 +98,11 @@ Route::prefix('v1')->group(function () {
         Route::post('whatsapp/{whatsappAccount}/connect', [WhatsAppAccountController::class, 'connect']);
         Route::post('whatsapp/{whatsappAccount}/disconnect', [WhatsAppAccountController::class, 'disconnect']);
         Route::get('whatsapp/{whatsappAccount}/qr', [WhatsAppAccountController::class, 'getQR']);
+        Route::post('whatsapp/{whatsappAccount}/sync', [WhatsAppAccountController::class, 'sync']);
+
+        // Instagram Accounts
+        Route::apiResource('instagram', InstagramController::class);
+        Route::post('instagram/{instagram}/connect', [InstagramController::class, 'connect']);
 
         // AI Agents
         Route::apiResource('agents', AIAgentController::class);
@@ -127,5 +140,11 @@ Route::prefix('v1')->group(function () {
         
         // Feedback
         Route::apiResource('feedback', FeedbackController::class);
+
+        // Каталог
+        Route::apiResource('catalog', \App\Http\Controllers\Api\CatalogController::class);
+
+        // Быстрые ответы
+        Route::apiResource('quick-replies', \App\Http\Controllers\Api\QuickReplyController::class)->except(['show']);
     });
 });

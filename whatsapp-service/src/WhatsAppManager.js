@@ -182,6 +182,59 @@ class WhatsAppManager {
   }
 
   /**
+   * Синхронизация истории сообщений (чаты и их содержимое)
+   * @param {string} accountId
+   * @param {number} [limit=50] Лимит сообщений на каждый чат
+   */
+  async syncHistory(accountId, limit = 50) {
+    const client = this.clients.get(accountId);
+    if (!client) {
+      throw new Error(`Session ${accountId} not found or not ready`);
+    }
+
+    console.log(`[WA:${accountId}] Starting full history sync...`);
+
+    const chats = await client.getChats();
+    console.log(`[WA:${accountId}] Found ${chats.length} chats`);
+
+    for (const chat of chats) {
+      // Игнорируем группы, если нужно (пока оставим только личные сообщения для простоты и точности)
+      if (chat.isGroup) continue;
+
+      try {
+        const messages = await chat.fetchMessages({ limit });
+        const contact = await chat.getContact();
+        
+        const syncData = {
+          whatsapp_account_id: accountId,
+          client_phone: contact.number.startsWith('+') ? contact.number : '+' + contact.number,
+          client_name: contact.pushname || contact.name || null,
+          messages: messages.map(msg => ({
+            content: msg.body,
+            whatsapp_msg_id: msg.id._serialized,
+            from_me: msg.fromMe,
+            timestamp: msg.timestamp,
+            type: msg.type
+          }))
+        };
+
+        if (syncData.messages.length > 0) {
+          console.log(`[WA:${accountId}] Syncing ${syncData.messages.length} messages for ${syncData.client_phone}`);
+          await this.notifyLaravel('bulk-sync', syncData);
+        }
+
+        // Небольшая пауза, чтобы не нагружать API и сеть
+        await new Promise(r => setTimeout(r, 500));
+      } catch (err) {
+        console.error(`[WA:${accountId}] Failed to sync chat ${chat.id._serialized}:`, err.message);
+      }
+    }
+
+    console.log(`[WA:${accountId}] History sync finished`);
+    return { status: 'completed', chats_count: chats.length };
+  }
+
+  /**
    * Отправить сообщение
    * @param {string} accountId
    * @param {string} chatId  формат: 77001234567@c.us
@@ -235,14 +288,12 @@ class WhatsAppManager {
     const endpoints = {
       status: `${LARAVEL_URL}/whatsapp/webhook/status`,
       message: `${LARAVEL_URL}/whatsapp/webhook/message`,
+      'bulk-sync': `${LARAVEL_URL}/whatsapp/webhook/sync`,
     };
 
     try {
       await axios.post(endpoints[type], data, {
-        headers: {
-          'X-WhatsApp-Secret': WA_SECRET,
-          'Content-Type': 'application/json',
-        },
+        headers: { 'X-WhatsApp-Secret': process.env.WHATSAPP_SECRET },
         timeout: 10000,
       });
     } catch (err) {

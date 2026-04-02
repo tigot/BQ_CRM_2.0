@@ -18,6 +18,7 @@ final class WhatsAppAccountController extends Controller
 
     public function index(): AnonymousResourceCollection
     {
+        \Illuminate\Support\Facades\Log::info('[WhatsApp] Fetching all accounts');
         return WhatsAppAccountResource::collection(WhatsAppAccount::all());
     }
 
@@ -94,12 +95,24 @@ final class WhatsAppAccountController extends Controller
         ]);
     }
 
+    public function sync(WhatsAppAccount $whatsappAccount, Request $request): JsonResponse
+    {
+        $limit = (int)($request->limit ?? 100);
+        $result = $this->whatsAppService->syncHistory($whatsappAccount->id, $limit);
+
+        if ($result) {
+            return response()->json(['message' => 'Синхронизация запущена']);
+        }
+
+        return response()->json(['error' => 'Не удалось запустить синхронизацию'], 500);
+    }
+
     /**
      * Внутренний endpoint для Node.js — список ID аккаунтов для авто-восстановления
      */
     public function activeAccounts(\Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
     {
-        if ($request->header('X-Secret') !== config('services.whatsapp.secret')) {
+        if ($request->header('X-WhatsApp-Secret') !== config('services.whatsapp.secret')) {
             return response()->json(['error' => 'Unauthorized'], 401);
         }
 
