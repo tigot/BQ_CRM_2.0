@@ -158,6 +158,11 @@ final class WhatsAppService
      */
     private function formatChatId(string $phone): string
     {
+        // Если это группа, возвращаем как есть
+        if (str_ends_with($phone, '@g.us')) {
+            return $phone;
+        }
+
         // Убрать все нецифровые символы
         $digits = preg_replace('/\D/', '', $phone);
 

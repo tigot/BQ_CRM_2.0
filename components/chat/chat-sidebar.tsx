@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Search, Bot, User, Maximize2, MessageCircle, Camera } from 'lucide-react'
+import { Search, Bot, User, Maximize2, MessageCircle, Camera, Phone } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Conversation } from '@/lib/types'
 import { Loader2 } from 'lucide-react'
@@ -108,7 +108,7 @@ export function ChatSidebar({ conversations, selectedId, onSelect, loading }: Ch
       </div>
 
       {/* Conversations list */}
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 min-h-0">
         <div className="py-1">
           {loading && conversations.length === 0 && (
             <div className="flex items-center justify-center py-8">
@@ -128,7 +128,7 @@ export function ChatSidebar({ conversations, selectedId, onSelect, loading }: Ch
                 key={conv.id}
                 onClick={() => onSelect(conv)}
                 className={cn(
-                  'w-full flex items-start gap-3 p-3 text-left transition-colors hover:bg-muted/50',
+                  'w-full flex items-start gap-3 p-3 text-left transition-colors hover:bg-muted/50 overflow-hidden',
                   isSelected && 'bg-muted'
                 )}
               >
@@ -147,9 +147,9 @@ export function ChatSidebar({ conversations, selectedId, onSelect, loading }: Ch
                     title={conv.instagramAccountId ? 'Instagram' : 'WhatsApp'}
                   >
                     {conv.instagramAccountId ? (
-                      <Camera className="w-2.5 h-2.5 text-white" />
+                      <Camera className="w-2.5 h-2.5 text-white shrink-0" />
                     ) : (
-                      <MessageCircle className="w-2.5 h-2.5 text-white" />
+                      <MessageCircle className="w-2.5 h-2.5 text-white shrink-0" />
                     )}
                   </div>
 
@@ -161,20 +161,20 @@ export function ChatSidebar({ conversations, selectedId, onSelect, loading }: Ch
                     )}
                   >
                     {conv.handledBy === 'ai' ? (
-                      <Bot className="w-3 h-3 text-primary-foreground" />
+                      <Bot className="w-3 h-3 text-primary-foreground shrink-0" />
                     ) : (
-                      <User className="w-3 h-3 text-white" />
+                      <User className="w-3 h-3 text-white shrink-0" />
                     )}
                   </div>
                 </div>
 
                 {/* Content */}
-                <div className="flex-1 min-w-0">
+                <div className="flex-1 min-w-0 overflow-hidden">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium truncate">
+                    <span className="font-medium truncate flex-1 min-w-0 text-left">
                       {conv.clientName || conv.clientPhone}
                     </span>
-                    <span className="text-xs text-muted-foreground shrink-0">
+                    <span className="text-xs text-muted-foreground shrink-0 whitespace-nowrap">
                       {formatTimeAgo(conv.lastMessageAt)}
                     </span>
                   </div>
@@ -188,14 +188,20 @@ export function ChatSidebar({ conversations, selectedId, onSelect, loading }: Ch
 
                   <div className="flex items-center gap-1 mt-0.5">
                     {conv.handledBy === 'ai' ? (
-                      <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4">
+                      <Badge variant="secondary" className="text-[10px] px-1 py-0 h-4 shrink-0">
                         <Bot className="w-2.5 h-2.5 mr-0.5" />
                         AI
                       </Badge>
                     ) : (
-                      <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
+                      <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 shrink-0">
                         <User className="w-2.5 h-2.5 mr-0.5" />
                         Менеджер
+                      </Badge>
+                    )}
+                    {conv.whatsappAccount && (
+                      <Badge variant="outline" className="text-[10px] px-1 py-0 h-4 min-w-0 flex items-center bg-muted/30" title={conv.whatsappAccount.name}>
+                        <Phone className="w-2.5 h-2.5 mr-0.5 shrink-0" />
+                        <span className="truncate">{conv.whatsappAccount.name || conv.whatsappAccount.phone}</span>
                       </Badge>
                     )}
                   </div>

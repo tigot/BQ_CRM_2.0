@@ -144,12 +144,22 @@ class WhatsAppManager {
         console.log(`[WA:${accountId}] Debug: senderId=${senderId}, from=${msg.from}, number=${contact.number}`);
         // console.log(`[WA:${accountId}] Contact full detail:`, JSON.stringify(contact, null, 2));
 
-        const clientPhone = rawNumber.startsWith('+') ? rawNumber : '+' + rawNumber;
+        const chat = await msg.getChat();
+        let clientPhone;
+        let clientName;
+
+        if (chat.isGroup) {
+            clientPhone = msg.from; // group id e.g. "120363123456@g.us"
+            clientName = chat.name + " (" + (contact.pushname || contact.name || rawNumber) + ")";
+        } else {
+            clientPhone = rawNumber.startsWith('+') ? rawNumber : '+' + rawNumber;
+            clientName = contact.pushname || contact.name || null;
+        }
 
         await this.notifyLaravel('message', {
           whatsapp_account_id: accountId,
           client_phone: clientPhone,
-          client_name: contact.pushname || contact.name || null,
+          client_name: clientName,
           content: msg.body,
           whatsapp_msg_id: msg.id._serialized,
           timestamp: msg.timestamp,

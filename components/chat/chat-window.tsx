@@ -355,11 +355,17 @@ export function ChatWindow({
                 <h3 className="font-semibold leading-tight hover:text-primary transition-colors text-[13px] sm:text-base truncate max-w-[150px] sm:max-w-[300px]">
                   {conversation.clientName || conversation.clientPhone}
                 </h3>
-                <p className="text-[10px] sm:text-xs text-muted-foreground font-mono truncate">
-                  {conversation.clientName ? conversation.clientPhone : ''}
-                  <span className="ml-1 not-italic font-sans opacity-60">
+                <p className="text-[10px] sm:text-xs text-muted-foreground font-mono flex items-center gap-1.5 truncate">
+                  <span>{conversation.clientName ? conversation.clientPhone : ''}</span>
+                  <span className="not-italic font-sans opacity-60">
                     {conversation.handledBy === 'ai' ? '· AI' : '· Менеджер'}
                   </span>
+                  {conversation.whatsappAccount && (
+                    <span className="not-italic font-sans px-1.5 py-px rounded-md bg-muted/60 border border-border/50 text-[9px] sm:text-[10px] flex items-center gap-1 text-muted-foreground">
+                      <Phone className="w-2.5 h-2.5" />
+                      {conversation.whatsappAccount.name || conversation.whatsappAccount.phone}
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
